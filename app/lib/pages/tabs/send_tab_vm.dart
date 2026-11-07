@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
+import 'package:localsend_app/model/persistence/receive_whitelist.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/pages/progress_page.dart';
 import 'package:localsend_app/pages/send_page.dart';
@@ -12,9 +13,13 @@ import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/scan_facade.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/provider/receive_whitelist_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/favorites.dart';
+import 'package:localsend_app/util/ui/snackbar.dart';
 import 'package:localsend_app/widget/dialogs/add_file_dialog.dart';
+import 'package:localsend_app/widget/dialogs/favorite_alias_dialog.dart';
 import 'package:localsend_app/widget/dialogs/address_input_dialog.dart';
 import 'package:localsend_app/widget/dialogs/favorite_dialog.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -28,11 +33,23 @@ class SendTabVm {
   final List<String> localIps;
   final Iterable<Device> nearbyDevices;
   final List<FavoriteDevice> favoriteDevices;
+
+  /// Current auto-accept whitelist (used by the long press menu label).
+  final ReceiveWhitelist receiveWhitelist;
   final Future<void> Function(BuildContext context) onTapAddress;
   final Future<void> Function(BuildContext context) onTapFavorite;
   final Future<void> Function(BuildContext context, SendMode mode) onTapSendMode;
   final Future<void> Function(BuildContext context, Device device) onTapDevice;
   final Future<void> Function(BuildContext context, Device device) onTapDeviceMultiSend;
+
+  /// One tap on the star in the device list: add / remove this device from favorites.
+  final Future<void> Function(BuildContext context, Device device) onToggleFavorite;
+
+  /// Long press menu: rename the favorite entry of this device.
+  final Future<void> Function(BuildContext context, Device device) onRenameFavorite;
+
+  /// Long press menu: add / remove this device from the auto-accept whitelist.
+  final Future<void> Function(BuildContext context, Device device) onToggleWhitelist;
 
   const SendTabVm({
     required this.sendMode,
@@ -40,11 +57,15 @@ class SendTabVm {
     required this.localIps,
     required this.nearbyDevices,
     required this.favoriteDevices,
+    required this.receiveWhitelist,
     required this.onTapAddress,
     required this.onTapFavorite,
     required this.onTapSendMode,
     required this.onTapDevice,
     required this.onTapDeviceMultiSend,
+    required this.onToggleFavorite,
+    required this.onRenameFavorite,
+    required this.onToggleWhitelist,
   });
 }
 
@@ -54,6 +75,26 @@ final sendTabVmProvider = ViewProvider((ref) {
   final localIps = ref.watch(localIpProvider).localIps;
   final nearbyDevices = ref.watch(nearbyDevicesProvider).allDevices.values;
   final favoriteDevices = ref.watch(favoritesProvider);
+  final receiveWhitelist = ref.watch(receiveWhitelistProvider);
+
+  Future<void> renameFavorite(Device device, String alias) async {
+    final existing = ref.read(favoritesProvider).findDevice(device);
+    if (existing == null) {
+      return;
+    }
+    await ref.redux(favoritesProvider).dispatchAsync(
+          UpdateFavoriteAction(
+            FavoriteDevice(
+              id: existing.id,
+              fingerprint: existing.fingerprint,
+              ip: existing.ip,
+              port: existing.port,
+              alias: alias,
+              customAlias: true,
+            ),
+          ),
+        );
+  }
 
   return SendTabVm(
     sendMode: sendMode,
@@ -61,6 +102,7 @@ final sendTabVmProvider = ViewProvider((ref) {
     localIps: localIps,
     nearbyDevices: nearbyDevices,
     favoriteDevices: favoriteDevices,
+    receiveWhitelist: receiveWhitelist,
     onTapAddress: (context) async {
       var files = ref.read(selectedSendingFilesProvider);
       if (files.isEmpty) {
@@ -141,6 +183,104 @@ final sendTabVmProvider = ViewProvider((ref) {
       if (mode != SendMode.multiple) {
         ref.notifier(sendProvider).clearAllSessions();
       }
+    },
+    onToggleFavorite: (context, device) async {
+      final existing = ref.read(favoritesProvider).findDevice(device);
+      if (existing != null) {
+        await ref.redux(favoritesProvider).dispatchAsync(RemoveFavoriteAction(deviceFingerprint: device.fingerprint));
+        if (context.mounted) {
+          context.showSnackBar('已取消收藏「${existing.alias}」');
+        }
+        return;
+      }
+
+      await ref.redux(favoritesProvider).dispatchAsync(
+            AddFavoriteAction(
+              FavoriteDevice.fromValues(
+                fingerprint: device.fingerprint,
+                ip: device.ip ?? '',
+                port: device.port,
+                alias: device.alias,
+              ),
+            ),
+          );
+
+      if (!context.mounted) {
+        return;
+      }
+
+      // Optional: give it a friendlier name. Skipping keeps the device alias.
+      final alias = await FavoriteAliasDialog.open(context, device.alias);
+      if (alias != null && alias.trim().isNotEmpty && alias.trim() != device.alias) {
+        await renameFavorite(device, alias.trim());
+      }
+
+      if (!context.mounted) {
+        return;
+      }
+      final autoAccept = ref.read(settingsProvider).quickSaveFromFavorites;
+      context.showSnackBar(
+        autoAccept
+            ? '已收藏「${alias?.trim().isNotEmpty == true ? alias!.trim() : device.alias}」，它发来的文件会直接接收'
+            : '已收藏「${alias?.trim().isNotEmpty == true ? alias!.trim() : device.alias}」。要自动接收，请到 设置 → 接收 打开「自动保存来自“收藏夹(白名单)”设备的文件」',
+      );
+    },
+    onRenameFavorite: (context, device) async {
+      final existing = ref.read(favoritesProvider).findDevice(device);
+      if (existing == null) {
+        context.showSnackBar('先收藏这台设备，再改名');
+        return;
+      }
+      final alias = await FavoriteAliasDialog.open(context, existing.alias);
+      if (alias == null || alias.trim().isEmpty) {
+        return;
+      }
+      await renameFavorite(device, alias.trim());
+      if (context.mounted) {
+        context.showSnackBar('已重命名为「${alias.trim()}」');
+      }
+    },
+    onToggleWhitelist: (context, device) async {
+      final whitelist = ref.read(receiveWhitelistProvider);
+      final redux = ref.redux(receiveWhitelistProvider);
+      final inWhitelist = whitelist.contains(fingerprint: device.fingerprint, ip: device.ip);
+
+      if (inWhitelist) {
+        if (device.fingerprint.isNotEmpty) {
+          await redux.dispatchAsync(
+            RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.fingerprint, value: device.fingerprint),
+          );
+        }
+        if (device.ip != null && device.ip!.isNotEmpty) {
+          await redux.dispatchAsync(
+            RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.ip, value: device.ip!),
+          );
+        }
+        if (context.mounted) {
+          context.showSnackBar('已移出自动接收白名单「${device.alias}」');
+        }
+        return;
+      }
+
+      if (device.fingerprint.isNotEmpty) {
+        await redux.dispatchAsync(
+          AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.fingerprint(fingerprint: device.fingerprint, alias: device.alias)),
+        );
+      }
+      if (device.ip != null && device.ip!.isNotEmpty) {
+        await redux.dispatchAsync(
+          AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.ip(ip: device.ip!, alias: device.alias)),
+        );
+      }
+      if (!context.mounted) {
+        return;
+      }
+      final enabled = ref.read(receiveWhitelistProvider).enabled;
+      context.showSnackBar(
+        enabled
+            ? '已加入自动接收白名单「${device.alias}」'
+            : '已加入白名单「${device.alias}」。请到 设置 → 接收 → 自动接收白名单 里打开开关',
+      );
     },
     onTapDevice: (context, device) async {
       var files = selectedFiles;

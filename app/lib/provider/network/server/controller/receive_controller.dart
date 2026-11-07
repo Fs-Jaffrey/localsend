@@ -18,6 +18,7 @@ import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/network/server/server_utils.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
+import 'package:localsend_app/provider/receive_whitelist_provider.dart';
 import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
@@ -137,6 +138,12 @@ class ReceiveController {
     if (server.getState().webUpload && settings.receiveViaLinkAutoAccept && server.getState().session?.message == null) {
       // The upload page (receive via link) is being served and requests should be accepted automatically.
       quickSave = true;
+    }
+    // Auto-accept whitelist: fingerprint and/or IP match skips the confirmation dialog.
+    if (server.getState().session?.message == null &&
+        server.ref.read(receiveWhitelistProvider).matches(fingerprint: senderFingerprint, ip: event.ip)) {
+      quickSave = true;
+      _logger.info('Whitelisted sender $senderFingerprint (${event.ip}): auto accepting');
     }
 
     if (quickSave) {
@@ -420,6 +427,12 @@ class ReceiveController {
         if (isFavorite) {
           quickSave = true;
         }
+      }
+      // Whitelisted sender: close the session and offer to open the file, like quick save does.
+      if (!hasError &&
+          server.getState().session?.message == null &&
+          server.ref.read(receiveWhitelistProvider).matches(fingerprint: session.sender.fingerprint, ip: session.sender.ip)) {
+        quickSave = true;
       }
       if (quickSave) {
         // close the session **after** the response has been sent

@@ -18,6 +18,13 @@ class DeviceListTile extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onDetailsTap;
 
+  /// One tap to add this device to the favorites (no dialog, no IP typing).
+  /// When null, the star button is hidden.
+  final VoidCallback? onFavoriteTap;
+
+  /// Long press opens the quick action menu (favorite / rename / whitelist).
+  final VoidCallback? onLongPress;
+
   const DeviceListTile({
     required this.device,
     this.isFavorite = false,
@@ -26,12 +33,15 @@ class DeviceListTile extends StatelessWidget {
     this.progress,
     this.onTap,
     this.onDetailsTap,
+    this.onFavoriteTap,
+    this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     final badgeColor = Color.lerp(Theme.of(context).colorScheme.secondaryContainer, Colors.white, 0.3)!;
     return CustomListTile(
+      onLongPress: onLongPress,
       icon: Icon(device.deviceType.icon, size: 46),
       title: Row(
         mainAxisSize: MainAxisSize.min,
@@ -43,10 +53,25 @@ class DeviceListTile extends StatelessWidget {
           ],
         ],
       ),
-      trailing: onDetailsTap != null
-          ? IconButton(
-              icon: const Icon(Icons.info_outline),
-              onPressed: onDetailsTap,
+      trailing: (onFavoriteTap != null || onDetailsTap != null)
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onFavoriteTap != null)
+                  IconButton(
+                    tooltip: isFavorite ? '取消收藏' : '收藏（以后它的文件自动接收）',
+                    icon: Icon(
+                      isFavorite ? Icons.star : Icons.star_border,
+                      color: isFavorite ? Colors.amber : null,
+                    ),
+                    onPressed: onFavoriteTap,
+                  ),
+                if (onDetailsTap != null)
+                  IconButton(
+                    icon: const Icon(Icons.info_outline),
+                    onPressed: onDetailsTap,
+                  ),
+              ],
             )
           : null,
       subTitle: Wrap(

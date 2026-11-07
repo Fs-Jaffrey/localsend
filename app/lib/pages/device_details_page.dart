@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
+import 'package:localsend_app/model/persistence/receive_whitelist.dart';
 import 'package:localsend_app/pages/verify_page.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
+import 'package:localsend_app/provider/receive_whitelist_provider.dart';
 import 'package:localsend_app/util/favorites.dart';
-import 'package:localsend_app/util/system_date_time_formatter.dart';
 import 'package:localsend_app/util/ui/snackbar.dart';
+import 'package:localsend_app/util/system_date_time_formatter.dart';
 import 'package:localsend_app/widget/big_button.dart';
 import 'package:localsend_app/widget/dialogs/favorite_delete_dialog.dart';
 import 'package:localsend_app/widget/dialogs/favorite_edit_dialog.dart';
@@ -61,10 +63,49 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> with Refena {
     }
   }
 
+  Future<void> _toggleWhitelist(bool inWhitelist) async {
+    final device = widget.device;
+    final redux = ref.redux(receiveWhitelistProvider);
+
+    if (inWhitelist) {
+      if (device.fingerprint.isNotEmpty) {
+        await redux.dispatchAsync(
+          RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.fingerprint, value: device.fingerprint),
+        );
+      }
+      if (device.ip != null && device.ip!.isNotEmpty) {
+        await redux.dispatchAsync(
+          RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.ip, value: device.ip!),
+        );
+      }
+      if (mounted) {
+        context.showSnackBar('已从自动接收白名单移除');
+      }
+      return;
+    }
+
+    // Add both identifiers: the fingerprint survives IP changes, the IP survives
+    // a reinstall / certificate reset of the other device.
+    if (device.fingerprint.isNotEmpty) {
+      await redux.dispatchAsync(
+        AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.fingerprint(fingerprint: device.fingerprint, alias: device.alias)),
+      );
+    }
+    if (device.ip != null && device.ip!.isNotEmpty) {
+      await redux.dispatchAsync(
+        AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.ip(ip: device.ip!, alias: device.alias)),
+      );
+    }
+    if (mounted) {
+      context.showSnackBar('已加入自动接收白名单，该设备发来的文件将直接接收');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final device = widget.device;
     final favoriteEntry = ref.watch(favoritesProvider).findDevice(device);
+    final inWhitelist = ref.watch(receiveWhitelistProvider).contains(fingerprint: device.fingerprint, ip: device.ip);
     return Scaffold(
       appBar: AppBar(
         title: Text(t.deviceDetailsPage.title),
@@ -95,6 +136,16 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> with Refena {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 15),
+          Center(
+            child: BigButton(
+              icon: inWhitelist ? Icons.shield : Icons.shield_outlined,
+              label: inWhitelist ? '已在自动接收白名单' : '加入自动接收白名单',
+              filled: inWhitelist,
+              width: 280,
+              onTap: () async => await _toggleWhitelist(inWhitelist),
+            ),
           ),
           const SizedBox(height: 30),
           Table(

@@ -7,8 +7,10 @@ import 'package:localsend_app/pages/about/about_page.dart';
 import 'package:localsend_app/pages/changelog_page.dart';
 import 'package:localsend_app/pages/donation/donation_page.dart';
 import 'package:localsend_app/pages/settings/network_interfaces_page.dart';
+import 'package:localsend_app/pages/settings/receive_whitelist_page.dart';
 import 'package:localsend_app/pages/tabs/settings_tab_controller.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
+import 'package:localsend_app/provider/receive_whitelist_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/version_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
@@ -43,6 +45,7 @@ class SettingsTab extends StatelessWidget {
       provider: (ref) => settingsTabControllerProvider,
       builder: (context, vm) {
         final ref = context.ref;
+        final receiveWhitelist = ref.watch(receiveWhitelistProvider);
         return ResponsiveListView(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 40),
           children: [
@@ -187,6 +190,13 @@ class SettingsTab extends StatelessWidget {
                       await QuickSaveFromFavoritesNotice.open(context);
                     }
                   },
+                ),
+                _ButtonEntry(
+                  label: '自动接收白名单',
+                  buttonLabel: receiveWhitelist.enabled
+                      ? '已开启 · ${receiveWhitelist.entries.length} 条'
+                      : '已关闭 · ${receiveWhitelist.entries.length} 条',
+                  onTap: () async => await context.push(() => const ReceiveWhitelistPage()),
                 ),
                 _BooleanEntry(
                   label: t.settingsTab.receive.requirePin,

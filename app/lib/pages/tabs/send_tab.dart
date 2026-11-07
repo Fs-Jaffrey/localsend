@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
+import 'package:localsend_app/model/persistence/favorite_device.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/pages/device_details_page.dart';
 import 'package:localsend_app/pages/selected_files_page.dart';
@@ -219,6 +220,7 @@ class SendTab extends StatelessWidget {
                           isFavorite: favoriteEntry != null,
                           nameOverride: favoriteEntry?.alias,
                           vm: vm,
+                          onLongPress: () async => await _showDeviceMenu(context, device, favoriteEntry, vm),
                         )
                       : DeviceListTile(
                           device: device,
@@ -226,6 +228,8 @@ class SendTab extends StatelessWidget {
                           nameOverride: favoriteEntry?.alias,
                           onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
                           onTap: () async => await vm.onTapDevice(context, device),
+                          onFavoriteTap: () async => await vm.onToggleFavorite(context, device),
+                          onLongPress: () async => await _showDeviceMenu(context, device, favoriteEntry, vm),
                         ),
                 ),
               );
@@ -518,12 +522,14 @@ class _MultiSendDeviceListTile extends StatelessWidget {
   final bool isFavorite;
   final String? nameOverride;
   final SendTabVm vm;
+  final VoidCallback? onLongPress;
 
   const _MultiSendDeviceListTile({
     required this.device,
     required this.isFavorite,
     required this.nameOverride,
     required this.vm,
+    this.onLongPress,
   });
 
   @override
@@ -556,6 +562,8 @@ class _MultiSendDeviceListTile extends StatelessWidget {
       nameOverride: nameOverride,
       onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
       onTap: () async => await vm.onTapDeviceMultiSend(context, device),
+      onFavoriteTap: () async => await vm.onToggleFavorite(context, device),
+      onLongPress: onLongPress,
     );
   }
 }
@@ -583,4 +591,83 @@ extension on SessionStatus {
         return t.progressPage.total.title.canceledReceiver;
     }
   }
+}
+
+/// Long press on a device: favorite / rename / whitelist / details.
+/// Kept in this file so the whole "one tap, no typing" flow lives together.
+Future<void> _showDeviceMenu(
+  BuildContext context,
+  Device device,
+  FavoriteDevice? favoriteEntry,
+  SendTabVm vm,
+) async {
+  final inFavorites = favoriteEntry != null || vm.favoriteDevices.containsDevice(device);
+  final inWhitelist = vm.receiveWhitelist.contains(fingerprint: device.fingerprint, ip: device.ip);
+
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (sheetContext) {
+      void close() => Navigator.of(sheetContext).pop();
+
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 15, 20, 5),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(device.alias, style: Theme.of(sheetContext).textTheme.titleMedium),
+                  ),
+                  if (device.ip != null)
+                    Text(device.ip!, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(
+                inFavorites ? Icons.star : Icons.star_border,
+                color: inFavorites ? Colors.amber : null,
+              ),
+              title: Text(inFavorites ? '取消收藏' : '收藏（以后它的文件自动接收）'),
+              onTap: () async {
+                close();
+                await vm.onToggleFavorite(context, device);
+              },
+            ),
+            if (inFavorites)
+              ListTile(
+                leading: const Icon(Icons.drive_file_rename_outline),
+                title: const Text('重命名收藏'),
+                onTap: () async {
+                  close();
+                  await vm.onRenameFavorite(context, device);
+                },
+              ),
+            ListTile(
+              leading: Icon(inWhitelist ? Icons.shield : Icons.shield_outlined),
+              title: Text(inWhitelist ? '移出自动接收白名单' : '加入自动接收白名单'),
+              subtitle: const Text('按指纹 + IP 同时登记，任一命中即放行', style: TextStyle(fontSize: 12)),
+              onTap: () async {
+                close();
+                await vm.onToggleWhitelist(context, device);
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('查看设备详情'),
+              onTap: () async {
+                close();
+                await context.push(() => DeviceDetailsPage(device: device));
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  );
 }

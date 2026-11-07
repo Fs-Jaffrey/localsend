@@ -9,6 +9,7 @@ import 'package:localsend_app/model/persistence/color_mode.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
 import 'package:localsend_app/model/persistence/quick_save_mode.dart';
 import 'package:localsend_app/model/persistence/receive_history_entry.dart';
+import 'package:localsend_app/model/persistence/receive_whitelist.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/provider/window_dimensions_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
@@ -83,6 +84,9 @@ const _saveToGallery = 'ls_save_to_gallery';
 const _saveToHistory = 'ls_save_to_history';
 const _quickSave = 'ls_quick_save'; // a QuickSaveMode; was a bool until storage version 2 ('ls_quick_save_from_favorites' is merged into this key)
 const _receivePin = 'ls_receive_pin';
+
+// Auto-accept whitelist (fingerprint + IPv4/IPv6), stored as a single JSON string
+const _receiveWhitelistKey = 'ls_receive_whitelist';
 const _autoFinish = 'ls_auto_finish';
 const _minimizeToTray = 'ls_minimize_to_tray';
 const _https = 'ls_https';
@@ -273,6 +277,18 @@ class PersistenceService {
   Future<void> setFavorites(List<FavoriteDevice> entries) async {
     final favoritesRaw = entries.map((entry) => jsonEncode(entry.toJson())).toList();
     await _prefs.setStringList(_favorites, favoritesRaw);
+  }
+
+  ReceiveWhitelist getReceiveWhitelist() {
+    final raw = _prefs.getString(_receiveWhitelistKey);
+    if (raw == null || raw.isEmpty) {
+      return ReceiveWhitelist.empty;
+    }
+    return ReceiveWhitelist.fromJsonString(raw);
+  }
+
+  Future<void> setReceiveWhitelist(ReceiveWhitelist whitelist) async {
+    await _prefs.setString(_receiveWhitelistKey, whitelist.toJsonString());
   }
 
   String getShowToken() {
