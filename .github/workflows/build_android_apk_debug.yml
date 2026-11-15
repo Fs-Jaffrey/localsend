@@ -30,6 +30,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          android: false
+          tool-cache: false
+          swap-storage: false
+          dotnet: true
+          haskell: true
+          docker-images: true
+          large-packages: true
+
       - name: Remove proprietary dependencies
         run: sh support/scripts/remove_proprietary_dependencies.sh
 
@@ -67,7 +78,7 @@ jobs:
 
       - name: Build debug APK (split per ABI)
         working-directory: ${{ env.APK_BUILD_DIR }}/app
-        run: flutter build apk --debug --split-per-abi
+        run: flutter build apk --debug --split-per-abi --target-platform android-arm,android-arm64
 
       - name: Upload APK
         uses: actions/upload-artifact@v6
@@ -76,4 +87,3 @@ jobs:
           path: |
             ${{ env.APK_BUILD_DIR }}/app/build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk
             ${{ env.APK_BUILD_DIR }}/app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
-            ${{ env.APK_BUILD_DIR }}/app/build/app/outputs/flutter-apk/app-x86_64-debug.apk
