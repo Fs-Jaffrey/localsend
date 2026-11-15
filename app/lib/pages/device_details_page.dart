@@ -79,7 +79,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> with Refena {
         );
       }
       if (mounted) {
-        context.showSnackBar('已从自动接收白名单移除');
+        context.showSnackBar(t.receiveWhitelist.detailsWhitelistRemovedSnack);
       }
       return;
     }
@@ -96,8 +96,13 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> with Refena {
         AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.ip(ip: device.ip!, alias: device.alias)),
       );
     }
+    // enabled defaults to false and matches() would silently never hit;
+    // adding from the details page must take effect immediately.
+    if (!ref.read(receiveWhitelistProvider).enabled) {
+      await redux.dispatchAsync(SetReceiveWhitelistEnabledAction(true));
+    }
     if (mounted) {
-      context.showSnackBar('已加入自动接收白名单，该设备发来的文件将直接接收');
+      context.showSnackBar(t.receiveWhitelist.detailsWhitelistAddedSnack);
     }
   }
 
@@ -141,7 +146,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> with Refena {
           Center(
             child: BigButton(
               icon: inWhitelist ? Icons.shield : Icons.shield_outlined,
-              label: inWhitelist ? '已在自动接收白名单' : '加入自动接收白名单',
+              label: inWhitelist ? t.receiveWhitelist.detailsLabelOn : t.receiveWhitelist.detailsLabelOff,
               filled: inWhitelist,
               width: 280,
               onTap: () async => await _toggleWhitelist(inWhitelist),

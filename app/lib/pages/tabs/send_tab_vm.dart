@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
 import 'package:localsend_app/model/persistence/receive_whitelist.dart';
@@ -189,7 +190,7 @@ final sendTabVmProvider = ViewProvider((ref) {
       if (existing != null) {
         await ref.redux(favoritesProvider).dispatchAsync(RemoveFavoriteAction(deviceFingerprint: device.fingerprint));
         if (context.mounted) {
-          context.showSnackBar('已取消收藏「${existing.alias}」');
+          context.showSnackBar(t.favoritesUi.unfavoriteSnack(name: existing.alias));
         }
         return;
       }
@@ -219,16 +220,15 @@ final sendTabVmProvider = ViewProvider((ref) {
         return;
       }
       final autoAccept = ref.read(settingsProvider).quickSaveFromFavorites;
+      final displayName = alias?.trim().isNotEmpty == true ? alias!.trim() : device.alias;
       context.showSnackBar(
-        autoAccept
-            ? '已收藏「${alias?.trim().isNotEmpty == true ? alias!.trim() : device.alias}」，它发来的文件会直接接收'
-            : '已收藏「${alias?.trim().isNotEmpty == true ? alias!.trim() : device.alias}」。要自动接收，请到 设置 → 接收 打开「自动保存来自“收藏夹(白名单)”设备的文件」',
+        autoAccept ? t.favoritesUi.favoriteSnackDirect(name: displayName) : t.favoritesUi.favoriteSnackHint(name: displayName),
       );
     },
     onRenameFavorite: (context, device) async {
       final existing = ref.read(favoritesProvider).findDevice(device);
       if (existing == null) {
-        context.showSnackBar('先收藏这台设备，再改名');
+        context.showSnackBar(t.favoritesUi.renameFirstSnack);
         return;
       }
       final alias = await FavoriteAliasDialog.open(context, existing.alias);
@@ -237,7 +237,7 @@ final sendTabVmProvider = ViewProvider((ref) {
       }
       await renameFavorite(device, alias.trim());
       if (context.mounted) {
-        context.showSnackBar('已重命名为「${alias.trim()}」');
+        context.showSnackBar(t.favoritesUi.renamedSnack(name: alias.trim()));
       }
     },
     onToggleWhitelist: (context, device) async {
@@ -257,7 +257,7 @@ final sendTabVmProvider = ViewProvider((ref) {
           );
         }
         if (context.mounted) {
-          context.showSnackBar('已移出自动接收白名单「${device.alias}」');
+          context.showSnackBar(t.receiveWhitelist.whitelistRemovedSnack(name: device.alias));
         }
         return;
       }
@@ -272,15 +272,15 @@ final sendTabVmProvider = ViewProvider((ref) {
           AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.ip(ip: device.ip!, alias: device.alias)),
         );
       }
+      // enabled defaults to false and matches() would silently never hit;
+      // adding from the device list must take effect immediately.
+      if (!ref.read(receiveWhitelistProvider).enabled) {
+        await redux.dispatchAsync(SetReceiveWhitelistEnabledAction(true));
+      }
       if (!context.mounted) {
         return;
       }
-      final enabled = ref.read(receiveWhitelistProvider).enabled;
-      context.showSnackBar(
-        enabled
-            ? '已加入自动接收白名单「${device.alias}」'
-            : '已加入白名单「${device.alias}」。请到 设置 → 接收 → 自动接收白名单 里打开开关',
-      );
+      context.showSnackBar(t.receiveWhitelist.whitelistAddedSnack(name: device.alias));
     },
     onTapDevice: (context, device) async {
       var files = selectedFiles;
