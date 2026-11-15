@@ -1,0 +1,50 @@
+name: Toolchain check (slang + format + tests)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  toolchain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.9'
+          channel: stable
+
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Generate translations (slang)
+        working-directory: app
+        run: dart run slang
+
+      - name: Format lib and test (page width 150)
+        working-directory: app
+        run: dart format lib test
+
+      - name: Commit generated files and formatting fixes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain)" ]; then
+            git add app/lib app/test app/assets/i18n
+            git commit -m "chore(ci): slang codegen + dart format"
+            git push
+          else
+            echo "Nothing to commit"
+          fi
+
+      - name: Analyze
+        working-directory: app
+        run: flutter analyze
+
+      - name: Run tests
+        working-directory: app
+        run: flutter test
