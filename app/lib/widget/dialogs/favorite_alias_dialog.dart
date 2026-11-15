@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:localsend_app/gen/strings.g.dart';
 
 /// A small dialog shown right after a device is added to the favorites.
 ///
 /// The field is prefilled with the device alias, so the fastest path is just
-/// pressing "保存" (or Enter). "跳过" keeps the original device name.
+/// pressing the save button (or Enter). Skipping keeps the original device name.
 class FavoriteAliasDialog extends StatefulWidget {
   final String prefilledAlias;
 
@@ -44,14 +45,14 @@ class _FavoriteAliasDialogState extends State<FavoriteAliasDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('给这台设备起个名字'),
+      title: Text(t.favoriteDialog.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '以后在列表里就用这个名字显示。留空或跳过则沿用对方原来的设备名。',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+          Text(
+            t.favoriteDialog.description,
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 15),
           TextField(
@@ -59,18 +60,18 @@ class _FavoriteAliasDialogState extends State<FavoriteAliasDialog> {
             autofocus: true,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(hintText: '设备名称'),
+            decoration: InputDecoration(hintText: t.favoriteDialog.hint),
           ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(null),
-          child: const Text('跳过'),
+          child: Text(t.favoriteDialog.skip),
         ),
         FilledButton(
           onPressed: _submit,
-          child: const Text('保存'),
+          child: Text(t.favoriteDialog.save),
         ),
       ],
     );

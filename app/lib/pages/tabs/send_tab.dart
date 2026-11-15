@@ -631,7 +631,7 @@ Future<void> _showDeviceMenu(
                 inFavorites ? Icons.star : Icons.star_border,
                 color: inFavorites ? Colors.amber : null,
               ),
-              title: Text(inFavorites ? '取消收藏' : '收藏（以后它的文件自动接收）'),
+              title: Text(inFavorites ? t.receiveWhitelist.menuUnfavorite : t.receiveWhitelist.menuFavorite),
               onTap: () async {
                 close();
                 await vm.onToggleFavorite(context, device);
@@ -640,7 +640,7 @@ Future<void> _showDeviceMenu(
             if (inFavorites)
               ListTile(
                 leading: const Icon(Icons.drive_file_rename_outline),
-                title: const Text('重命名收藏'),
+                title: Text(t.receiveWhitelist.menuRenameFavorite),
                 onTap: () async {
                   close();
                   await vm.onRenameFavorite(context, device);
@@ -648,8 +648,8 @@ Future<void> _showDeviceMenu(
               ),
             ListTile(
               leading: Icon(inWhitelist ? Icons.shield : Icons.shield_outlined),
-              title: Text(inWhitelist ? '移出自动接收白名单' : '加入自动接收白名单'),
-              subtitle: const Text('按指纹 + IP 同时登记，任一命中即放行', style: TextStyle(fontSize: 12)),
+              title: Text(inWhitelist ? t.receiveWhitelist.menuRemoveWhitelist : t.receiveWhitelist.menuAddWhitelist),
+              subtitle: Text(t.receiveWhitelist.menuSubtitle, style: const TextStyle(fontSize: 12)),
               onTap: () async {
                 close();
                 await vm.onToggleWhitelist(context, device);
@@ -658,7 +658,7 @@ Future<void> _showDeviceMenu(
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.info_outline),
-              title: const Text('查看设备详情'),
+              title: Text(t.receiveWhitelist.menuViewDetails),
               onTap: () async {
                 close();
                 await context.push(() => DeviceDetailsPage(device: device));

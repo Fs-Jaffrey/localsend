@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/util/device_type_ext.dart';
 import 'package:localsend_app/widget/custom_progress_bar.dart';
 import 'package:localsend_app/widget/device_bage.dart';
@@ -59,7 +60,7 @@ class DeviceListTile extends StatelessWidget {
               children: [
                 if (onFavoriteTap != null)
                   IconButton(
-                    tooltip: isFavorite ? '取消收藏' : '收藏（以后它的文件自动接收）',
+                    tooltip: isFavorite ? t.receiveWhitelist.menuUnfavorite : t.receiveWhitelist.menuFavorite,
                     icon: Icon(
                       isFavorite ? Icons.star : Icons.star_border,
                       color: isFavorite ? Colors.amber : null,

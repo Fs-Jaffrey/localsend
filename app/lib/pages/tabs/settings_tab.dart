@@ -192,10 +192,10 @@ class SettingsTab extends StatelessWidget {
                   },
                 ),
                 _ButtonEntry(
-                  label: '自动接收白名单',
+                  label: t.receiveWhitelist.title,
                   buttonLabel: receiveWhitelist.enabled
-                      ? '已开启 · ${receiveWhitelist.entries.length} 条'
-                      : '已关闭 · ${receiveWhitelist.entries.length} 条',
+                      ? t.receiveWhitelist.tileStatusOn(n: receiveWhitelist.entries.length)
+                      : t.receiveWhitelist.tileStatusOff(n: receiveWhitelist.entries.length),
                   onTap: () async => await context.push(() => const ReceiveWhitelistPage()),
                 ),
                 _BooleanEntry(
