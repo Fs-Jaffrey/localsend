@@ -85,7 +85,9 @@ void main() {
 
   group('ReceiveWhitelist JSON round-trip', () {
     test('Should serialize and deserialize without loss', () {
-      const whitelist = ReceiveWhitelist(
+      // ReceiveWhitelistEntry.fingerprint/ip are factory constructors, which
+      // cannot be const, so the list literal is not a constant expression.
+      final whitelist = ReceiveWhitelist(
         enabled: true,
         entries: [
           ReceiveWhitelistEntry.fingerprint(fingerprint: 'AB:CD', alias: 'Phone'),
