@@ -60,9 +60,9 @@ class ReceiveWhitelistEntry {
   String get displayName => alias.isEmpty ? value : alias;
 
   String get typeLabel => switch (type) {
-        ReceiveWhitelistEntryType.fingerprint => 'Fingerprint',
-        ReceiveWhitelistEntryType.ip => 'IP',
-      };
+    ReceiveWhitelistEntryType.fingerprint => 'Fingerprint',
+    ReceiveWhitelistEntryType.ip => 'IP',
+  };
 
   ReceiveWhitelistEntry copyWith({String? alias}) {
     return ReceiveWhitelistEntry(
@@ -74,11 +74,11 @@ class ReceiveWhitelistEntry {
   }
 
   Map<String, dynamic> toJson() => {
-        'value': value,
-        'type': type.name,
-        'alias': alias,
-        if (addedAt != null) 'addedAt': addedAt,
-      };
+    'value': value,
+    'type': type.name,
+    'alias': alias,
+    if (addedAt != null) 'addedAt': addedAt,
+  };
 
   static ReceiveWhitelistEntry fromJson(Map<String, dynamic> json) {
     return ReceiveWhitelistEntry(
@@ -168,19 +168,16 @@ class ReceiveWhitelist {
   }
 
   Map<String, dynamic> toJson() => {
-        'enabled': enabled,
-        'entries': entries.map((e) => e.toJson()).toList(),
-      };
+    'enabled': enabled,
+    'entries': entries.map((e) => e.toJson()).toList(),
+  };
 
   String toJsonString() => jsonEncode(toJson());
 
   static ReceiveWhitelist fromJson(Map<String, dynamic> json) {
     return ReceiveWhitelist(
       enabled: (json['enabled'] as bool?) ?? false,
-      entries: (json['entries'] as List?)
-              ?.map((e) => ReceiveWhitelistEntry.fromJson(Map<String, dynamic>.from(e as Map)))
-              .toList() ??
-          const [],
+      entries: (json['entries'] as List?)?.map((e) => ReceiveWhitelistEntry.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? const [],
     );
   }
 

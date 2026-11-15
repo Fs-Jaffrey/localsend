@@ -620,8 +620,7 @@ Future<void> _showDeviceMenu(
                   Expanded(
                     child: Text(device.alias, style: Theme.of(sheetContext).textTheme.titleMedium),
                   ),
-                  if (device.ip != null)
-                    Text(device.ip!, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  if (device.ip != null) Text(device.ip!, style: const TextStyle(color: Colors.grey, fontSize: 12)),
                 ],
               ),
             ),

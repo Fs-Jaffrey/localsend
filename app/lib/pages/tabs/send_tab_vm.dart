@@ -83,7 +83,9 @@ final sendTabVmProvider = ViewProvider((ref) {
     if (existing == null) {
       return;
     }
-    await ref.redux(favoritesProvider).dispatchAsync(
+    await ref
+        .redux(favoritesProvider)
+        .dispatchAsync(
           UpdateFavoriteAction(
             FavoriteDevice(
               id: existing.id,
@@ -195,7 +197,9 @@ final sendTabVmProvider = ViewProvider((ref) {
         return;
       }
 
-      await ref.redux(favoritesProvider).dispatchAsync(
+      await ref
+          .redux(favoritesProvider)
+          .dispatchAsync(
             AddFavoriteAction(
               FavoriteDevice.fromValues(
                 fingerprint: device.fingerprint,

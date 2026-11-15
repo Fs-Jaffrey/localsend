@@ -37,9 +37,7 @@ class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena
   }
 
   Future<void> _remove(ReceiveWhitelistEntry entry) async {
-    await ref
-        .redux(receiveWhitelistProvider)
-        .dispatchAsync(RemoveReceiveWhitelistEntryAction(type: entry.type, value: entry.value));
+    await ref.redux(receiveWhitelistProvider).dispatchAsync(RemoveReceiveWhitelistEntryAction(type: entry.type, value: entry.value));
     if (mounted) {
       context.showSnackBar(t.receiveWhitelist.removedSnack(name: entry.displayName));
     }
@@ -131,9 +129,7 @@ class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena
                 ),
                 value: whitelist.enabled,
                 onChanged: (value) async {
-                  await ref
-                      .redux(receiveWhitelistProvider)
-                      .dispatchAsync(SetReceiveWhitelistEnabledAction(value));
+                  await ref.redux(receiveWhitelistProvider).dispatchAsync(SetReceiveWhitelistEnabledAction(value));
                 },
               ),
               const Divider(),
@@ -182,7 +178,11 @@ class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena
               const SizedBox(height: 10),
               SegmentedButton<ReceiveWhitelistEntryType>(
                 segments: [
-                  ButtonSegment(value: ReceiveWhitelistEntryType.fingerprint, label: Text(t.receiveWhitelist.typeFingerprint), icon: const Icon(Icons.fingerprint)),
+                  ButtonSegment(
+                    value: ReceiveWhitelistEntryType.fingerprint,
+                    label: Text(t.receiveWhitelist.typeFingerprint),
+                    icon: const Icon(Icons.fingerprint),
+                  ),
                   const ButtonSegment(value: ReceiveWhitelistEntryType.ip, label: Text('IP'), icon: Icon(Icons.lan)),
                 ],
                 selected: {_manualType},
@@ -192,8 +192,12 @@ class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena
               TextField(
                 controller: _valueController,
                 decoration: InputDecoration(
-                  labelText: _manualType == ReceiveWhitelistEntryType.fingerprint ? t.receiveWhitelist.manualFingerprintLabel : t.receiveWhitelist.manualIpLabel,
-                  helperText: _manualType == ReceiveWhitelistEntryType.fingerprint ? t.receiveWhitelist.manualFingerprintHelper : t.receiveWhitelist.manualIpHelper,
+                  labelText: _manualType == ReceiveWhitelistEntryType.fingerprint
+                      ? t.receiveWhitelist.manualFingerprintLabel
+                      : t.receiveWhitelist.manualIpLabel,
+                  helperText: _manualType == ReceiveWhitelistEntryType.fingerprint
+                      ? t.receiveWhitelist.manualFingerprintHelper
+                      : t.receiveWhitelist.manualIpHelper,
                 ),
               ),
               const SizedBox(height: 10),

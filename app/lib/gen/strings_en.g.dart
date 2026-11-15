@@ -46,6 +46,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
   /// en: 'LocalSend'
   String get appName => 'LocalSend';
 
+  late final Translations$receiveWhitelist$en receiveWhitelist = Translations$receiveWhitelist$en.internal(_root);
+  late final Translations$favoritesUi$en favoritesUi = Translations$favoritesUi$en.internal(_root);
+  late final Translations$favoriteDialog$en favoriteDialog = Translations$favoriteDialog$en.internal(_root);
   late final Translations$general$en general = Translations$general$en.internal(_root);
   late final Translations$receiveTab$en receiveTab = Translations$receiveTab$en.internal(_root);
   late final Translations$sendTab$en sendTab = Translations$sendTab$en.internal(_root);
@@ -73,6 +76,194 @@ class Translations with BaseTranslations<AppLocale, Translations> {
   late final Translations$tray$en tray = Translations$tray$en.internal(_root);
   late final Translations$web$en web = Translations$web$en.internal(_root);
   late final Translations$assetPicker$en assetPicker = Translations$assetPicker$en.internal(_root);
+}
+
+// Path: receiveWhitelist
+class Translations$receiveWhitelist$en {
+  Translations$receiveWhitelist$en.internal(this._root);
+
+  final Translations _root; // ignore: unused_field
+
+  // Translations
+
+  /// en: 'Auto-accept whitelist'
+  String get title => 'Auto-accept whitelist';
+
+  /// en: 'Enable auto-accept'
+  String get enableToggleTitle => 'Enable auto-accept';
+
+  /// en: 'Files from whitelisted devices are saved without a confirmation dialog. Only add devices you fully trust.'
+  String get enableToggleSubtitle => 'Files from whitelisted devices are saved without a confirmation dialog. Only add devices you fully trust.';
+
+  /// en: 'Whitelist is empty: no device will be auto-accepted'
+  String get statusEmpty => 'Whitelist is empty: no device will be auto-accepted';
+
+  /// en: 'Whitelist: {n} entries'
+  String statusCount({required Object n}) => 'Whitelist: ${n} entries';
+
+  /// en: 'Nearby devices (one tap to add)'
+  String get nearbySection => 'Nearby devices (one tap to add)';
+
+  /// en: 'No devices discovered. Make sure both devices are on the same network and LocalSend is running.'
+  String get nearbyEmpty => 'No devices discovered. Make sure both devices are on the same network and LocalSend is running.';
+
+  /// en: 'Fingerprint {fp}'
+  String fingerprintShort({required Object fp}) => 'Fingerprint ${fp}';
+
+  /// en: 'Add by fingerprint (recommended; survives IP changes)'
+  String get addViaFingerprint => 'Add by fingerprint (recommended; survives IP changes)';
+
+  /// en: 'Add by IP (survives a reinstall)'
+  String get addViaIp => 'Add by IP (survives a reinstall)';
+
+  /// en: 'Add to whitelist: {alias}'
+  String addDialogTitle({required Object alias}) => 'Add to whitelist: ${alias}';
+
+  /// en: 'Add to whitelist'
+  String get addTooltip => 'Add to whitelist';
+
+  /// en: 'Remove'
+  String get removeTooltip => 'Remove';
+
+  /// en: 'Fingerprint'
+  String get typeFingerprint => 'Fingerprint';
+
+  /// en: 'This device is already whitelisted'
+  String get alreadyInWhitelist => 'This device is already whitelisted';
+
+  /// en: 'Added to whitelist: {name}'
+  String addedSnack({required Object name}) => 'Added to whitelist: ${name}';
+
+  /// en: 'Removed: {name}'
+  String removedSnack({required Object name}) => 'Removed: ${name}';
+
+  /// en: 'Enter a fingerprint or IP'
+  String get pleaseInput => 'Enter a fingerprint or IP';
+
+  /// en: 'Invalid IP address'
+  String get invalidIp => 'Invalid IP address';
+
+  /// en: 'Manual add'
+  String get manualSection => 'Manual add';
+
+  /// en: 'Device certificate fingerprint'
+  String get manualFingerprintLabel => 'Device certificate fingerprint';
+
+  /// en: 'Device IP (e.g. 192.168.1.23)'
+  String get manualIpLabel => 'Device IP (e.g. 192.168.1.23)';
+
+  /// en: 'Copy the fingerprint from the device details page'
+  String get manualFingerprintHelper => 'Copy the fingerprint from the device details page';
+
+  /// en: 'Only an exact IP match'
+  String get manualIpHelper => 'Only an exact IP match';
+
+  /// en: 'Alias (optional)'
+  String get manualAliasLabel => 'Alias (optional)';
+
+  /// en: 'Whitelist entries'
+  String get entriesSection => 'Whitelist entries';
+
+  /// en: 'No entries yet'
+  String get entriesEmpty => 'No entries yet';
+
+  /// en: 'Match rule: a hit on either fingerprint or IP auto-accepts. The fingerprint comes from the TLS certificate, cannot be spoofed, and survives IP changes. Prefer the fingerprint.'
+  String get matchRuleNote =>
+      'Match rule: a hit on either fingerprint or IP auto-accepts. The fingerprint comes from the TLS certificate, cannot be spoofed, and survives IP changes. Prefer the fingerprint.';
+
+  /// en: 'Favorite (auto-accept its files)'
+  String get menuFavorite => 'Favorite (auto-accept its files)';
+
+  /// en: 'Unfavorite'
+  String get menuUnfavorite => 'Unfavorite';
+
+  /// en: 'Rename favorite'
+  String get menuRenameFavorite => 'Rename favorite';
+
+  /// en: 'Add to auto-accept whitelist'
+  String get menuAddWhitelist => 'Add to auto-accept whitelist';
+
+  /// en: 'Remove from auto-accept whitelist'
+  String get menuRemoveWhitelist => 'Remove from auto-accept whitelist';
+
+  /// en: 'Registered by fingerprint + IP; either match accepts'
+  String get menuSubtitle => 'Registered by fingerprint + IP; either match accepts';
+
+  /// en: 'View device details'
+  String get menuViewDetails => 'View device details';
+
+  /// en: 'Added "{name}" to the auto-accept whitelist; its files will be received directly'
+  String whitelistAddedSnack({required Object name}) => 'Added "${name}" to the auto-accept whitelist; its files will be received directly';
+
+  /// en: 'Removed "{name}" from the auto-accept whitelist'
+  String whitelistRemovedSnack({required Object name}) => 'Removed "${name}" from the auto-accept whitelist';
+
+  /// en: 'Added to the auto-accept whitelist; files from this device will be received directly'
+  String get detailsWhitelistAddedSnack => 'Added to the auto-accept whitelist; files from this device will be received directly';
+
+  /// en: 'Removed from the auto-accept whitelist'
+  String get detailsWhitelistRemovedSnack => 'Removed from the auto-accept whitelist';
+
+  /// en: 'On the auto-accept whitelist'
+  String get detailsLabelOn => 'On the auto-accept whitelist';
+
+  /// en: 'Add to auto-accept whitelist'
+  String get detailsLabelOff => 'Add to auto-accept whitelist';
+
+  /// en: 'On · {n} entries'
+  String tileStatusOn({required Object n}) => 'On · ${n} entries';
+
+  /// en: 'Off · {n} entries'
+  String tileStatusOff({required Object n}) => 'Off · ${n} entries';
+}
+
+// Path: favoritesUi
+class Translations$favoritesUi$en {
+  Translations$favoritesUi$en.internal(this._root);
+
+  final Translations _root; // ignore: unused_field
+
+  // Translations
+
+  /// en: 'Unfavorited "{name}"'
+  String unfavoriteSnack({required Object name}) => 'Unfavorited "${name}"';
+
+  /// en: 'Favorited "{name}"; its files will be received directly'
+  String favoriteSnackDirect({required Object name}) => 'Favorited "${name}"; its files will be received directly';
+
+  /// en: 'Favorited "{name}". To auto-accept, enable "Auto-accept from favorite (whitelist) devices" in Settings → Receive'
+  String favoriteSnackHint({required Object name}) =>
+      'Favorited "${name}". To auto-accept, enable "Auto-accept from favorite (whitelist) devices" in Settings → Receive';
+
+  /// en: 'Favorite this device first to rename it'
+  String get renameFirstSnack => 'Favorite this device first to rename it';
+
+  /// en: 'Renamed to "{name}"'
+  String renamedSnack({required Object name}) => 'Renamed to "${name}"';
+}
+
+// Path: favoriteDialog
+class Translations$favoriteDialog$en {
+  Translations$favoriteDialog$en.internal(this._root);
+
+  final Translations _root; // ignore: unused_field
+
+  // Translations
+
+  /// en: 'Name this device'
+  String get title => 'Name this device';
+
+  /// en: 'This name is shown in the list. Leave it empty or skip to keep the original device name.'
+  String get description => 'This name is shown in the list. Leave it empty or skip to keep the original device name.';
+
+  /// en: 'Device name'
+  String get hint => 'Device name';
+
+  /// en: 'Skip'
+  String get skip => 'Skip';
+
+  /// en: 'Save'
+  String get save => 'Save';
 }
 
 // Path: general

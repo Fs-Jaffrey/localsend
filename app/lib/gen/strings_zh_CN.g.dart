@@ -42,6 +42,12 @@ class TranslationsZhCn extends Translations with BaseTranslations<AppLocale, Tra
   @override
   String get appName => 'LocalSend';
   @override
+  late final Translations$receiveWhitelist$zh_CN receiveWhitelist = Translations$receiveWhitelist$zh_CN.internal(_root);
+  @override
+  late final Translations$favoritesUi$zh_CN favoritesUi = Translations$favoritesUi$zh_CN.internal(_root);
+  @override
+  late final Translations$favoriteDialog$zh_CN favoriteDialog = Translations$favoriteDialog$zh_CN.internal(_root);
+  @override
   late final Translations$general$zh_CN general = Translations$general$zh_CN.internal(_root);
   @override
   late final Translations$receiveTab$zh_CN receiveTab = Translations$receiveTab$zh_CN.internal(_root);
@@ -95,6 +101,139 @@ class TranslationsZhCn extends Translations with BaseTranslations<AppLocale, Tra
   late final Translations$web$zh_CN web = Translations$web$zh_CN.internal(_root);
   @override
   late final Translations$assetPicker$zh_CN assetPicker = Translations$assetPicker$zh_CN.internal(_root);
+}
+
+// Path: receiveWhitelist
+class Translations$receiveWhitelist$zh_CN extends Translations$receiveWhitelist$en {
+  Translations$receiveWhitelist$zh_CN.internal(TranslationsZhCn root) : this._root = root, super.internal(root);
+
+  final TranslationsZhCn _root; // ignore: unused_field
+
+  // Translations
+  @override
+  String get title => '自动接收白名单';
+  @override
+  String get enableToggleTitle => '启用白名单自动接收';
+  @override
+  String get enableToggleSubtitle => '白名单内的设备发来文件时不再弹窗确认，直接保存到接收目录。请只加入你完全信任的设备。';
+  @override
+  String get statusEmpty => '白名单为空：当前没有任何设备会被自动接收';
+  @override
+  String statusCount({required Object n}) => '白名单共 ${n} 条';
+  @override
+  String get nearbySection => '附近设备（一键加入）';
+  @override
+  String get nearbyEmpty => '暂无发现的设备，请确认双方在同一局域网并且都已打开 LocalSend。';
+  @override
+  String fingerprintShort({required Object fp}) => '指纹 ${fp}';
+  @override
+  String get addViaFingerprint => '按指纹加入（推荐，IP 变了也有效）';
+  @override
+  String get addViaIp => '按 IP 加入（重装系统后仍有效）';
+  @override
+  String addDialogTitle({required Object alias}) => '加入白名单: ${alias}';
+  @override
+  String get addTooltip => '加入白名单';
+  @override
+  String get removeTooltip => '移除';
+  @override
+  String get typeFingerprint => '指纹';
+  @override
+  String get alreadyInWhitelist => '该设备已在白名单中';
+  @override
+  String addedSnack({required Object name}) => '已加入白名单: ${name}';
+  @override
+  String removedSnack({required Object name}) => '已移除: ${name}';
+  @override
+  String get pleaseInput => '请输入指纹或 IP';
+  @override
+  String get invalidIp => 'IP 格式不正确';
+  @override
+  String get manualSection => '手动添加';
+  @override
+  String get manualFingerprintLabel => '设备证书指纹';
+  @override
+  String get manualIpLabel => '设备 IP（如 192.168.1.23）';
+  @override
+  String get manualFingerprintHelper => '在设备详情页可以复制该设备的指纹';
+  @override
+  String get manualIpHelper => '只匹配完全相同的 IP';
+  @override
+  String get manualAliasLabel => '备注名称（可选）';
+  @override
+  String get entriesSection => '白名单条目';
+  @override
+  String get entriesEmpty => '还没有条目';
+  @override
+  String get matchRuleNote => '匹配规则：指纹或 IP 任意一项命中即自动接收。指纹来自 TLS 证书，无法伪造，且设备换 IP 后依然有效，建议优先使用指纹。';
+  @override
+  String get menuFavorite => '收藏（以后它的文件自动接收）';
+  @override
+  String get menuUnfavorite => '取消收藏';
+  @override
+  String get menuRenameFavorite => '重命名收藏';
+  @override
+  String get menuAddWhitelist => '加入自动接收白名单';
+  @override
+  String get menuRemoveWhitelist => '移出自动接收白名单';
+  @override
+  String get menuSubtitle => '按指纹 + IP 同时登记，任一命中即放行';
+  @override
+  String get menuViewDetails => '查看设备详情';
+  @override
+  String whitelistAddedSnack({required Object name}) => '已加入自动接收白名单「${name}」，它发来的文件将直接接收';
+  @override
+  String whitelistRemovedSnack({required Object name}) => '已移出自动接收白名单「${name}」';
+  @override
+  String get detailsWhitelistAddedSnack => '已加入自动接收白名单，该设备发来的文件将直接接收';
+  @override
+  String get detailsWhitelistRemovedSnack => '已从自动接收白名单移除';
+  @override
+  String get detailsLabelOn => '已在自动接收白名单';
+  @override
+  String get detailsLabelOff => '加入自动接收白名单';
+  @override
+  String tileStatusOn({required Object n}) => '已开启 · ${n} 条';
+  @override
+  String tileStatusOff({required Object n}) => '已关闭 · ${n} 条';
+}
+
+// Path: favoritesUi
+class Translations$favoritesUi$zh_CN extends Translations$favoritesUi$en {
+  Translations$favoritesUi$zh_CN.internal(TranslationsZhCn root) : this._root = root, super.internal(root);
+
+  final TranslationsZhCn _root; // ignore: unused_field
+
+  // Translations
+  @override
+  String unfavoriteSnack({required Object name}) => '已取消收藏「${name}」';
+  @override
+  String favoriteSnackDirect({required Object name}) => '已收藏「${name}」，它发来的文件会直接接收';
+  @override
+  String favoriteSnackHint({required Object name}) => '已收藏「${name}」。要自动接收，请到 设置 → 接收 打开「自动保存来自“收藏夹(白名单)”设备的文件」';
+  @override
+  String get renameFirstSnack => '先收藏这台设备，再改名';
+  @override
+  String renamedSnack({required Object name}) => '已重命名为「${name}」';
+}
+
+// Path: favoriteDialog
+class Translations$favoriteDialog$zh_CN extends Translations$favoriteDialog$en {
+  Translations$favoriteDialog$zh_CN.internal(TranslationsZhCn root) : this._root = root, super.internal(root);
+
+  final TranslationsZhCn _root; // ignore: unused_field
+
+  // Translations
+  @override
+  String get title => '给这台设备起个名字';
+  @override
+  String get description => '以后在列表里就用这个名字显示。留空或跳过则沿用对方原来的设备名。';
+  @override
+  String get hint => '设备名称';
+  @override
+  String get skip => '跳过';
+  @override
+  String get save => '保存';
 }
 
 // Path: general
