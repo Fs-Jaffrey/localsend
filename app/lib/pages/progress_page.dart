@@ -8,6 +8,7 @@ import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/state/server/receive_session_state.dart';
 import 'package:localsend_app/pages/web_share_page.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
+import 'package:localsend_app/provider/network/scan_facade.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
@@ -148,6 +149,9 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
         context.global.dispatch(NavigateAction.popUntil<WebSharePage>());
       } else {
         context.global.dispatch(NavigateAction.popUntilRoot());
+        // The transfer may have covered the discovery window; re-scan in the
+        // background without clearing the existing device list.
+        unawaited(ref.global.dispatchAsync(StartSmartScan()));
       }
     }
   }
@@ -217,6 +221,8 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
           context.global.dispatch(NavigateAction.popUntil<WebSharePage>());
         } else {
           context.global.dispatch(NavigateAction.popUntilRoot());
+          // Same as _exit(): re-scan so the sender reappears in the nearby list.
+          unawaited(ref.global.dispatchAsync(StartSmartScan()));
         }
       });
       return Scaffold(
