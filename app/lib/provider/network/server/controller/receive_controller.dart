@@ -140,8 +140,7 @@ class ReceiveController {
       quickSave = true;
     }
     // Auto-accept whitelist: fingerprint match skips the confirmation dialog.
-    if (server.getState().session?.message == null &&
-        server.ref.read(receiveWhitelistProvider).matches(fingerprint: senderFingerprint)) {
+    if (server.getState().session?.message == null && server.ref.read(receiveWhitelistProvider).matches(fingerprint: senderFingerprint)) {
       quickSave = true;
       _logger.info('Whitelisted sender $senderFingerprint (${event.ip}): auto accepting');
     }
