@@ -602,7 +602,7 @@ Future<void> _showDeviceMenu(
   SendTabVm vm,
 ) async {
   final inFavorites = favoriteEntry != null || vm.favoriteDevices.containsDevice(device);
-  final inWhitelist = vm.receiveWhitelist.contains(fingerprint: device.fingerprint, ip: device.ip);
+  final inWhitelist = vm.receiveWhitelist.contains(fingerprint: device.fingerprint);
 
   await showModalBottomSheet<void>(
     context: context,
