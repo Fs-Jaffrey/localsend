@@ -494,7 +494,7 @@ class PersistenceService {
   }
 
   bool isAutoFinish() {
-    return _prefs.getBool(_autoFinish) ?? false;
+    return _prefs.getBool(_autoFinish) ?? true;
   }
 
   Future<void> setAutoFinish(bool autoFinish) async {
