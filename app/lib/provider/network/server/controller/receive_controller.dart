@@ -139,9 +139,9 @@ class ReceiveController {
       // The upload page (receive via link) is being served and requests should be accepted automatically.
       quickSave = true;
     }
-    // Auto-accept whitelist: fingerprint and/or IP match skips the confirmation dialog.
+    // Auto-accept whitelist: fingerprint match skips the confirmation dialog.
     if (server.getState().session?.message == null &&
-        server.ref.read(receiveWhitelistProvider).matches(fingerprint: senderFingerprint, ip: event.ip)) {
+        server.ref.read(receiveWhitelistProvider).matches(fingerprint: senderFingerprint)) {
       quickSave = true;
       _logger.info('Whitelisted sender $senderFingerprint (${event.ip}): auto accepting');
     }
@@ -431,7 +431,7 @@ class ReceiveController {
       // Whitelisted sender: close the session and offer to open the file, like quick save does.
       if (!hasError &&
           server.getState().session?.message == null &&
-          server.ref.read(receiveWhitelistProvider).matches(fingerprint: session.sender.fingerprint, ip: session.sender.ip)) {
+          server.ref.read(receiveWhitelistProvider).matches(fingerprint: session.sender.fingerprint)) {
         quickSave = true;
       }
       if (quickSave) {

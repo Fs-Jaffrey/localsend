@@ -145,7 +145,7 @@ class Translations$receiveWhitelist$zh_CN extends Translations$receiveWhitelist$
   @override
   String removedSnack({required Object name}) => '已移除: ${name}';
   @override
-  String get pleaseInput => '请输入指纹或 IP';
+  String get pleaseInput => '请输入设备指纹';
   @override
   String get invalidIp => 'IP 格式不正确';
   @override
@@ -165,7 +165,7 @@ class Translations$receiveWhitelist$zh_CN extends Translations$receiveWhitelist$
   @override
   String get entriesEmpty => '还没有条目';
   @override
-  String get matchRuleNote => '匹配规则：指纹或 IP 任意一项命中即自动接收。指纹来自 TLS 证书，无法伪造，且设备换 IP 后依然有效，建议优先使用指纹。';
+  String get matchRuleNote => '匹配规则：只认设备指纹（设备 ID），命中即自动接收。指纹来自 TLS 证书，无法伪造，设备换 IP 后依然有效。';
   @override
   String get menuFavorite => '收藏（以后它的文件自动接收）';
   @override
@@ -177,7 +177,7 @@ class Translations$receiveWhitelist$zh_CN extends Translations$receiveWhitelist$
   @override
   String get menuRemoveWhitelist => '移出自动接收白名单';
   @override
-  String get menuSubtitle => '按指纹 + IP 同时登记，任一命中即放行';
+  String get menuSubtitle => '按设备指纹登记，命中即自动接收';
   @override
   String get menuViewDetails => '查看设备详情';
   @override

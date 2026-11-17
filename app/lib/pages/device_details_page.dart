@@ -73,27 +73,17 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> with Refena {
           RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.fingerprint, value: device.fingerprint),
         );
       }
-      if (device.ip != null && device.ip!.isNotEmpty) {
-        await redux.dispatchAsync(
-          RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.ip, value: device.ip!),
-        );
-      }
       if (mounted) {
         context.showSnackBar(t.receiveWhitelist.detailsWhitelistRemovedSnack);
       }
       return;
     }
 
-    // Add both identifiers: the fingerprint survives IP changes, the IP survives
-    // a reinstall / certificate reset of the other device.
+    // Match rule is fingerprint-only: a reinstall of the other device issues a
+    // new certificate and must NOT be auto-accepted anymore.
     if (device.fingerprint.isNotEmpty) {
       await redux.dispatchAsync(
         AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.fingerprint(fingerprint: device.fingerprint, alias: device.alias)),
-      );
-    }
-    if (device.ip != null && device.ip!.isNotEmpty) {
-      await redux.dispatchAsync(
-        AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.ip(ip: device.ip!, alias: device.alias)),
       );
     }
     // enabled defaults to false and matches() would silently never hit;
@@ -110,7 +100,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> with Refena {
   Widget build(BuildContext context) {
     final device = widget.device;
     final favoriteEntry = ref.watch(favoritesProvider).findDevice(device);
-    final inWhitelist = ref.watch(receiveWhitelistProvider).contains(fingerprint: device.fingerprint, ip: device.ip);
+    final inWhitelist = ref.watch(receiveWhitelistProvider).contains(fingerprint: device.fingerprint);
     return Scaffold(
       appBar: AppBar(
         title: Text(t.deviceDetailsPage.title),

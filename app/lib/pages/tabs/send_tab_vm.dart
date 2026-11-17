@@ -247,19 +247,12 @@ final sendTabVmProvider = ViewProvider((ref) {
     onToggleWhitelist: (context, device) async {
       final whitelist = ref.read(receiveWhitelistProvider);
       final redux = ref.redux(receiveWhitelistProvider);
-      final inWhitelist = whitelist.contains(fingerprint: device.fingerprint, ip: device.ip);
+      final inWhitelist = whitelist.contains(fingerprint: device.fingerprint);
 
       if (inWhitelist) {
-        if (device.fingerprint.isNotEmpty) {
-          await redux.dispatchAsync(
-            RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.fingerprint, value: device.fingerprint),
-          );
-        }
-        if (device.ip != null && device.ip!.isNotEmpty) {
-          await redux.dispatchAsync(
-            RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.ip, value: device.ip!),
-          );
-        }
+        await redux.dispatchAsync(
+          RemoveReceiveWhitelistEntryAction(type: ReceiveWhitelistEntryType.fingerprint, value: device.fingerprint),
+        );
         if (context.mounted) {
           context.showSnackBar(t.receiveWhitelist.whitelistRemovedSnack(name: device.alias));
         }
@@ -270,21 +263,15 @@ final sendTabVmProvider = ViewProvider((ref) {
         await redux.dispatchAsync(
           AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.fingerprint(fingerprint: device.fingerprint, alias: device.alias)),
         );
+        // enabled defaults to false and matches() would silently never hit;
+        // adding from the device list must take effect immediately.
+        if (!ref.read(receiveWhitelistProvider).enabled) {
+          await redux.dispatchAsync(SetReceiveWhitelistEnabledAction(true));
+        }
+        if (context.mounted) {
+          context.showSnackBar(t.receiveWhitelist.whitelistAddedSnack(name: device.alias));
+        }
       }
-      if (device.ip != null && device.ip!.isNotEmpty) {
-        await redux.dispatchAsync(
-          AddReceiveWhitelistEntryAction(ReceiveWhitelistEntry.ip(ip: device.ip!, alias: device.alias)),
-        );
-      }
-      // enabled defaults to false and matches() would silently never hit;
-      // adding from the device list must take effect immediately.
-      if (!ref.read(receiveWhitelistProvider).enabled) {
-        await redux.dispatchAsync(SetReceiveWhitelistEnabledAction(true));
-      }
-      if (!context.mounted) {
-        return;
-      }
-      context.showSnackBar(t.receiveWhitelist.whitelistAddedSnack(name: device.alias));
     },
     onTapDevice: (context, device) async {
       var files = selectedFiles;

@@ -121,11 +121,8 @@ class ReceiveWhitelist {
 
   /// Whether this sender is allowed to skip the confirmation dialog.
   ///
-  /// A match on either the fingerprint or the IP is enough.
-  bool matches({
-    String? fingerprint,
-    String? ip,
-  }) {
+  /// Only the device ID (certificate fingerprint) is matched.
+  bool matches({String? fingerprint}) {
     if (!enabled || entries.isEmpty) {
       return false;
     }
@@ -137,30 +134,14 @@ class ReceiveWhitelist {
       }
     }
 
-    if (ip != null && ip.trim().isNotEmpty) {
-      final normalized = _normalizeIp(ip);
-      if (entries.any((e) => e.type == ReceiveWhitelistEntryType.ip && _normalizeIp(e.value) == normalized)) {
-        return true;
-      }
-    }
-
     return false;
   }
 
-  /// Whether [fingerprint] (or [ip]) is already part of the list.
-  bool contains({
-    String? fingerprint,
-    String? ip,
-  }) {
+  /// Whether [fingerprint] is already part of the list.
+  bool contains({String? fingerprint}) {
     if (fingerprint != null && fingerprint.trim().isNotEmpty) {
       final normalized = _normalize(fingerprint);
       if (entries.any((e) => e.type == ReceiveWhitelistEntryType.fingerprint && _normalize(e.value) == normalized)) {
-        return true;
-      }
-    }
-    if (ip != null && ip.trim().isNotEmpty) {
-      final normalized = _normalizeIp(ip);
-      if (entries.any((e) => e.type == ReceiveWhitelistEntryType.ip && _normalizeIp(e.value) == normalized)) {
         return true;
       }
     }
@@ -194,20 +175,3 @@ class ReceiveWhitelist {
 }
 
 String _normalize(String value) => value.trim().toLowerCase();
-
-String _normalizeIp(String value) {
-  var v = value.trim();
-  // Strip a scoped suffix such as "fe80::1%3" or a trailing port.
-  final percent = v.indexOf('%');
-  if (percent > 0) {
-    v = v.substring(0, percent);
-  }
-  if (v.startsWith('[') && v.contains(']')) {
-    // "[::1]:1234" -> "::1"
-    v = v.substring(1, v.indexOf(']'));
-  } else if (v.split(':').length == 2) {
-    // "192.168.1.5:53317" -> "192.168.1.5" (IPv4 only; IPv6 has more colons)
-    v = v.split(':').first;
-  }
-  return v.toLowerCase();
-}

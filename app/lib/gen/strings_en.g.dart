@@ -137,8 +137,8 @@ class Translations$receiveWhitelist$en {
   /// en: 'Removed: {name}'
   String removedSnack({required Object name}) => 'Removed: ${name}';
 
-  /// en: 'Enter a fingerprint or IP'
-  String get pleaseInput => 'Enter a fingerprint or IP';
+  /// en: 'Enter the device fingerprint'
+  String get pleaseInput => 'Enter the device fingerprint';
 
   /// en: 'Invalid IP address'
   String get invalidIp => 'Invalid IP address';
@@ -167,9 +167,9 @@ class Translations$receiveWhitelist$en {
   /// en: 'No entries yet'
   String get entriesEmpty => 'No entries yet';
 
-  /// en: 'Match rule: a hit on either fingerprint or IP auto-accepts. The fingerprint comes from the TLS certificate, cannot be spoofed, and survives IP changes. Prefer the fingerprint.'
+  /// en: 'Match rule: only a fingerprint (device ID) match auto-accepts. The fingerprint comes from the TLS certificate, cannot be spoofed, and survives IP changes. Legacy IP entries are ignored.'
   String get matchRuleNote =>
-      'Match rule: a hit on either fingerprint or IP auto-accepts. The fingerprint comes from the TLS certificate, cannot be spoofed, and survives IP changes. Prefer the fingerprint.';
+      'Match rule: only a fingerprint (device ID) match auto-accepts. The fingerprint comes from the TLS certificate, cannot be spoofed, and survives IP changes. Legacy IP entries are ignored.';
 
   /// en: 'Favorite (auto-accept its files)'
   String get menuFavorite => 'Favorite (auto-accept its files)';
@@ -186,8 +186,8 @@ class Translations$receiveWhitelist$en {
   /// en: 'Remove from auto-accept whitelist'
   String get menuRemoveWhitelist => 'Remove from auto-accept whitelist';
 
-  /// en: 'Registered by fingerprint + IP; either match accepts'
-  String get menuSubtitle => 'Registered by fingerprint + IP; either match accepts';
+  /// en: 'Registered by device fingerprint; a match auto-accepts'
+  String get menuSubtitle => 'Registered by device fingerprint; a match auto-accepts';
 
   /// en: 'View device details'
   String get menuViewDetails => 'View device details';

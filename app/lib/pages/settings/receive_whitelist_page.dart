@@ -20,7 +20,6 @@ class ReceiveWhitelistPage extends StatefulWidget {
 class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena {
   final _valueController = TextEditingController();
   final _aliasController = TextEditingController();
-  ReceiveWhitelistEntryType _manualType = ReceiveWhitelistEntryType.fingerprint;
 
   @override
   void dispose() {
@@ -49,62 +48,23 @@ class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena
       context.showSnackBar(t.receiveWhitelist.pleaseInput);
       return;
     }
-    if (_manualType == ReceiveWhitelistEntryType.ip && !_looksLikeIp(value)) {
-      context.showSnackBar(t.receiveWhitelist.invalidIp);
-      return;
-    }
     final alias = _aliasController.text.trim();
-    final entry = _manualType == ReceiveWhitelistEntryType.ip
-        ? ReceiveWhitelistEntry.ip(ip: value, alias: alias)
-        : ReceiveWhitelistEntry.fingerprint(fingerprint: value, alias: alias);
-    await _add(entry);
+    await _add(ReceiveWhitelistEntry.fingerprint(fingerprint: value, alias: alias));
     _valueController.clear();
     _aliasController.clear();
   }
 
   Future<void> _addDevice(Device device) async {
-    final whitelist = ref.read(receiveWhitelistProvider);
-    final options = <(String, ReceiveWhitelistEntryType)>[
-      if (device.fingerprint.isNotEmpty) (t.receiveWhitelist.addViaFingerprint, ReceiveWhitelistEntryType.fingerprint),
-      if (device.ip != null && device.ip!.isNotEmpty) (t.receiveWhitelist.addViaIp, ReceiveWhitelistEntryType.ip),
-    ];
-
-    final choice = await showDialog<ReceiveWhitelistEntryType>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(t.receiveWhitelist.addDialogTitle(alias: device.alias)),
-        children: [
-          for (final option in options)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(context).pop(option.$2),
-              child: Text(option.$1),
-            ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop(null),
-            child: Text(t.general.cancel),
-          ),
-        ],
-      ),
-    );
-
-    if (choice == null) {
+    if (device.fingerprint.isEmpty) {
       return;
     }
-
-    if (whitelist.contains(
-      fingerprint: choice == ReceiveWhitelistEntryType.fingerprint ? device.fingerprint : null,
-      ip: choice == ReceiveWhitelistEntryType.ip ? device.ip : null,
-    )) {
+    if (ref.read(receiveWhitelistProvider).contains(fingerprint: device.fingerprint)) {
       if (mounted) {
         context.showSnackBar(t.receiveWhitelist.alreadyInWhitelist);
       }
       return;
     }
-
-    final entry = choice == ReceiveWhitelistEntryType.ip
-        ? ReceiveWhitelistEntry.ip(ip: device.ip!, alias: device.alias)
-        : ReceiveWhitelistEntry.fingerprint(fingerprint: device.fingerprint, alias: device.alias);
-    await _add(entry);
+    await _add(ReceiveWhitelistEntry.fingerprint(fingerprint: device.fingerprint, alias: device.alias));
   }
 
   @override
@@ -176,28 +136,11 @@ class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena
             children: [
               Text(t.receiveWhitelist.manualSection, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 10),
-              SegmentedButton<ReceiveWhitelistEntryType>(
-                segments: [
-                  ButtonSegment(
-                    value: ReceiveWhitelistEntryType.fingerprint,
-                    label: Text(t.receiveWhitelist.typeFingerprint),
-                    icon: const Icon(Icons.fingerprint),
-                  ),
-                  const ButtonSegment(value: ReceiveWhitelistEntryType.ip, label: Text('IP'), icon: Icon(Icons.lan)),
-                ],
-                selected: {_manualType},
-                onSelectionChanged: (value) => setState(() => _manualType = value.first),
-              ),
-              const SizedBox(height: 10),
               TextField(
                 controller: _valueController,
                 decoration: InputDecoration(
-                  labelText: _manualType == ReceiveWhitelistEntryType.fingerprint
-                      ? t.receiveWhitelist.manualFingerprintLabel
-                      : t.receiveWhitelist.manualIpLabel,
-                  helperText: _manualType == ReceiveWhitelistEntryType.fingerprint
-                      ? t.receiveWhitelist.manualFingerprintHelper
-                      : t.receiveWhitelist.manualIpHelper,
+                  labelText: t.receiveWhitelist.manualFingerprintLabel,
+                  helperText: t.receiveWhitelist.manualFingerprintHelper,
                 ),
               ),
               const SizedBox(height: 10),
@@ -264,16 +207,6 @@ class _ReceiveWhitelistPageState extends State<ReceiveWhitelistPage> with Refena
       ),
     );
   }
-}
-
-bool _looksLikeIp(String value) {
-  final v4 = RegExp(r'^((25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(25[0-5]|2[0-4]\d|[01]?\d\d?)$');
-  if (v4.hasMatch(value)) {
-    return true;
-  }
-  // Relaxed IPv6 check: hex groups separated by colons.
-  final v6 = RegExp(r'^[0-9a-fA-F:]+$');
-  return value.contains(':') && v6.hasMatch(value);
 }
 
 String _shortFingerprint(String value) {

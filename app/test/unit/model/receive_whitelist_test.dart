@@ -10,51 +10,31 @@ void main() {
           ReceiveWhitelistEntry.fingerprint(fingerprint: ' AB:CD:EF01 ', alias: 'Phone'),
         ],
       );
-      expect(whitelist.matches(fingerprint: 'ab:cd:ef01', ip: null), isTrue);
-      expect(whitelist.matches(fingerprint: 'AB:CD:EF01', ip: '10.0.0.5'), isTrue);
+      expect(whitelist.matches(fingerprint: 'ab:cd:ef01'), isTrue);
+      expect(whitelist.matches(fingerprint: 'AB:CD:EF01'), isTrue);
     });
 
-    test('Should fall back to IP when fingerprint is missing', () {
+    test('Should not match legacy IP entries (fingerprint-only rule)', () {
       final whitelist = ReceiveWhitelist(
         enabled: true,
         entries: [
           ReceiveWhitelistEntry.ip(ip: '192.168.1.23', alias: 'PC'),
         ],
       );
-      expect(whitelist.matches(fingerprint: null, ip: '192.168.1.23'), isTrue);
-      expect(whitelist.matches(fingerprint: '', ip: '192.168.1.23'), isTrue);
-      expect(whitelist.matches(fingerprint: null, ip: '192.168.1.24'), isFalse);
+      expect(whitelist.matches(fingerprint: null), isFalse);
+      expect(whitelist.matches(fingerprint: '192.168.1.23'), isFalse);
+      expect(whitelist.matches(fingerprint: 'bbbb'), isFalse);
     });
 
-    test('Should match a scoped IPv6 address', () {
-      final whitelist = ReceiveWhitelist(
-        enabled: true,
-        entries: [
-          ReceiveWhitelistEntry.ip(ip: 'fe80::1', alias: 'PC'),
-        ],
-      );
-      expect(whitelist.matches(fingerprint: null, ip: 'fe80::1%3'), isTrue);
-    });
-
-    test('Should strip a port suffix from IPv4 event ips', () {
-      final whitelist = ReceiveWhitelist(
-        enabled: true,
-        entries: [
-          ReceiveWhitelistEntry.ip(ip: '192.168.1.23', alias: 'PC'),
-        ],
-      );
-      expect(whitelist.matches(fingerprint: null, ip: '192.168.1.23:53317'), isTrue);
-    });
-
-    test('Should not match when neither fingerprint nor ip is whitelisted (manual confirmation)', () {
+    test('Should not match an unknown fingerprint (manual confirmation)', () {
       final whitelist = ReceiveWhitelist(
         enabled: true,
         entries: [
           ReceiveWhitelistEntry.fingerprint(fingerprint: 'aaaa', alias: 'Phone'),
         ],
       );
-      expect(whitelist.matches(fingerprint: 'bbbb', ip: '10.0.0.5'), isFalse);
-      expect(whitelist.matches(fingerprint: null, ip: null), isFalse);
+      expect(whitelist.matches(fingerprint: 'bbbb'), isFalse);
+      expect(whitelist.matches(), isFalse);
     });
 
     test('Should not match when disabled, even if an entry hits', () {
@@ -64,12 +44,12 @@ void main() {
           ReceiveWhitelistEntry.fingerprint(fingerprint: 'aaaa', alias: 'Phone'),
         ],
       );
-      expect(whitelist.matches(fingerprint: 'aaaa', ip: null), isFalse);
+      expect(whitelist.matches(fingerprint: 'aaaa'), isFalse);
     });
 
     test('Should not match when empty', () {
       const whitelist = ReceiveWhitelist.empty;
-      expect(whitelist.matches(fingerprint: 'aaaa', ip: '10.0.0.5'), isFalse);
+      expect(whitelist.matches(fingerprint: 'aaaa'), isFalse);
     });
 
     test('contains() should ignore the enabled flag', () {
@@ -79,7 +59,7 @@ void main() {
           ReceiveWhitelistEntry.fingerprint(fingerprint: 'aaaa', alias: 'Phone'),
         ],
       );
-      expect(whitelist.contains(fingerprint: 'aaaa', ip: null), isTrue);
+      expect(whitelist.contains(fingerprint: 'aaaa'), isTrue);
     });
   });
 
