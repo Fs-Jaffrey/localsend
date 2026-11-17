@@ -17,6 +17,7 @@ import 'package:localsend_app/provider/logging/discovery_logs_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/network/server/server_utils.dart';
+import 'package:localsend_app/provider/open_file_after_receive_provider.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/receive_whitelist_provider.dart';
 import 'package:localsend_app/provider/security_provider.dart';
@@ -443,7 +444,7 @@ class ReceiveController {
           Routerino.context.pushRootImmediately(() => const HomePage(initialTab: HomeTab.receive, appStart: false));
 
           // open the dialog to open file instantly
-          if (filePath != null && filePath.isNotEmpty) {
+          if (filePath != null && filePath.isNotEmpty && server.ref.read(openFileAfterReceiveProvider)) {
             // ignore: discarded_futures
             OpenFileDialog.open(
               Routerino.context, // ignore: use_build_context_synchronously

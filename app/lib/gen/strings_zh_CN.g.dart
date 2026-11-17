@@ -1118,6 +1118,8 @@ class Translations$settingsTab$receive$zh_CN extends Translations$settingsTab$re
   @override
   String get autoFinish => '自动完成传输任务';
   @override
+  String get openFileAfterReceive => '接收完成后弹出「打开文件」对话框';
+  @override
   String get destination => '保存目录';
   @override
   String get downloads => '(下载)';

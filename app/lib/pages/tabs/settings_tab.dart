@@ -10,6 +10,7 @@ import 'package:localsend_app/pages/settings/network_interfaces_page.dart';
 import 'package:localsend_app/pages/settings/receive_whitelist_page.dart';
 import 'package:localsend_app/pages/tabs/settings_tab_controller.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
+import 'package:localsend_app/provider/open_file_after_receive_provider.dart';
 import 'package:localsend_app/provider/receive_whitelist_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/version_provider.dart';
@@ -46,6 +47,7 @@ class SettingsTab extends StatelessWidget {
       builder: (context, vm) {
         final ref = context.ref;
         final receiveWhitelist = ref.watch(receiveWhitelistProvider);
+        final openFileAfterReceive = ref.watch(openFileAfterReceiveProvider);
         return ResponsiveListView(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 40),
           children: [
@@ -270,6 +272,13 @@ class SettingsTab extends StatelessWidget {
                   value: vm.settings.autoFinish,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setAutoFinish(b);
+                  },
+                ),
+                _BooleanEntry(
+                  label: t.settingsTab.receive.openFileAfterReceive,
+                  value: openFileAfterReceive,
+                  onChanged: (b) async {
+                    await ref.notifier(openFileAfterReceiveProvider).setEnabled(b);
                   },
                 ),
                 _BooleanEntry(

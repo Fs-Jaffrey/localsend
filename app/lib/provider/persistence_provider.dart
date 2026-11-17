@@ -88,6 +88,7 @@ const _receivePin = 'ls_receive_pin';
 // Auto-accept whitelist (fingerprint + IPv4/IPv6), stored as a single JSON string
 const _receiveWhitelistKey = 'ls_receive_whitelist';
 const _autoFinish = 'ls_auto_finish';
+const _openFileAfterReceive = 'ls_open_file_after_receive';
 const _minimizeToTray = 'ls_minimize_to_tray';
 const _https = 'ls_https';
 const _sendMode = 'ls_send_mode';
@@ -499,6 +500,14 @@ class PersistenceService {
 
   Future<void> setAutoFinish(bool autoFinish) async {
     await _prefs.setBool(_autoFinish, autoFinish);
+  }
+
+  bool isOpenFileAfterReceive() {
+    return _prefs.getBool(_openFileAfterReceive) ?? false;
+  }
+
+  Future<void> setOpenFileAfterReceive(bool value) async {
+    await _prefs.setBool(_openFileAfterReceive, value);
   }
 
   bool isMinimizeToTray() {

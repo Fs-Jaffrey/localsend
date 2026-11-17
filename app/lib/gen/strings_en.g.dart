@@ -1318,6 +1318,9 @@ class Translations$settingsTab$receive$en {
   /// en: 'Auto Finish'
   String get autoFinish => 'Auto Finish';
 
+  /// en: 'Show "Open file" dialog after receiving'
+  String get openFileAfterReceive => 'Show "Open file" dialog after receiving';
+
   /// en: 'Save to folder'
   String get destination => 'Save to folder';
 
