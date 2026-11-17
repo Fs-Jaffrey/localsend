@@ -1,4 +1,4 @@
-name: Build Android APK (debug-signed)
+name: Build Android APK (release-signed)
 
 on:
   workflow_dispatch:
@@ -22,7 +22,7 @@ jobs:
           VERSION=$(sed -n 's/^version: \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
-  build_debug_apk:
+  build_release_apk:
     needs: build
     runs-on: ubuntu-22.04
 
@@ -49,9 +49,10 @@ jobs:
           mkdir -p $APK_BUILD_DIR
           cp -r . $APK_BUILD_DIR
 
-      # No keystore in this private repo: build the debug variant, which is
-      # debug-signed and directly installable. Package gets a ".debug" suffix,
-      # coexists with any release install (data is separate).
+      # No keystore in this private repo: generate an ephemeral self-signed one
+      # so the release variant is directly installable. The key changes on every
+      # run, so updating an existing install requires uninstalling it first. The
+      # package name no longer gets the ".debug" suffix.
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -76,14 +77,26 @@ jobs:
         working-directory: ${{ env.APK_BUILD_DIR }}/app
         run: flutter pub get
 
-      - name: Build debug APK (split per ABI)
+      # keytool comes from the JDK 17 step above. The keystore lives in app/android/app/
+      # so that file('release-keystore.jks') in build.gradle resolves; key.properties lives
+      # in app/android/ where rootProject.file('key.properties') looks.
+      - name: Generate ephemeral signing keystore
+        working-directory: ${{ env.APK_BUILD_DIR }}/app/android
+        run: |
+          keytool -genkeypair -v -keystore app/release-keystore.jks \
+            -storepass localsend -keypass localsend -alias localsend \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=LocalSend, OU=LocalSend, O=LocalSend, ST=LocalSend, C=US"
+          printf 'storeFile=release-keystore.jks\nstorePassword=localsend\nkeyAlias=localsend\nkeyPassword=localsend\n' > key.properties
+
+      - name: Build release APK (split per ABI)
         working-directory: ${{ env.APK_BUILD_DIR }}/app
-        run: flutter build apk --debug --split-per-abi --target-platform android-arm,android-arm64
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: apk-debug-result
+          name: apk-release-result
           path: |
-            ${{ env.APK_BUILD_DIR }}/app/build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk
-            ${{ env.APK_BUILD_DIR }}/app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
+            ${{ env.APK_BUILD_DIR }}/app/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            ${{ env.APK_BUILD_DIR }}/app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
