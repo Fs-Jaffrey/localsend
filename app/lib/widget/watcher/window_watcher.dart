@@ -101,7 +101,11 @@ class _WindowWatcherState extends State<WindowWatcher> with WindowListener, Refe
       if (ref.read(settingsProvider).minimizeToTray) {
         await hideToTray();
       } else {
-        await destroyTray();
+        try {
+          await destroyTray();
+        } catch (e) {
+          _logger.warning('Failed to destroy tray', e);
+        }
         exit(0);
       }
     } catch (e) {
