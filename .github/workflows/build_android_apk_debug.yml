@@ -80,14 +80,14 @@ jobs:
       # keytool comes from the JDK 17 step above. The keystore lives in app/android/app/
       # so that file('release-keystore.jks') in build.gradle resolves; key.properties lives
       # in app/android/ where rootProject.file('key.properties') looks.
-      - name: Generate ephemeral signing keystore
+      - name: Setup release signing keystore
         working-directory: ${{ env.APK_BUILD_DIR }}/app/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          keytool -genkeypair -v -keystore app/release-keystore.jks \
-            -storepass localsend -keypass localsend -alias localsend \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=LocalSend, OU=LocalSend, O=LocalSend, ST=LocalSend, C=US"
-          printf 'storeFile=release-keystore.jks\nstorePassword=localsend\nkeyAlias=localsend\nkeyPassword=localsend\n' > key.properties
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
+          printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=localsend\nkeyPassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEYSTORE_PASSWORD" > key.properties
 
       - name: Build release APK (split per ABI)
         working-directory: ${{ env.APK_BUILD_DIR }}/app
