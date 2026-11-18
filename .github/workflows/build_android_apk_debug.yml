@@ -86,8 +86,15 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
+          set -euo pipefail
+          # printf (not echo) so no extra newline is appended to the base64 payload.
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
           printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=localsend\nkeyPassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEYSTORE_PASSWORD" > key.properties
+          echo "keystore size: $(wc -c < app/release-keystore.jks) bytes (expected 2766)"
+          echo "keystore sha256: $(sha256sum app/release-keystore.jks | cut -d' ' -f1)"
+          echo "expected sha256: 2bd01aeaac9ee8d637ad18a79a2bc1fa828fc761953e8a6e989c93e9f2e4557e"
+          # Fail fast (and loudly) instead of letting Gradle fail 18 minutes later.
+          keytool -list -keystore app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD"
 
       - name: Build release APK (split per ABI)
         working-directory: ${{ env.APK_BUILD_DIR }}/app
