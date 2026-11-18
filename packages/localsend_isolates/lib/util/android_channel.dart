@@ -103,6 +103,29 @@ Future<CreatedFileAndroid> createFileAndroid({
   );
 }
 
+/// Creates a new file in the public "Downloads" collection via MediaStore and
+/// opens it for writing.
+///
+/// Used for destinations on the primary shared storage when no SAF grant is
+/// available: scoped storage forbids direct writes there, while inserting into
+/// MediaStore needs no permission.
+Future<CreatedFileAndroid> createFileInDownloadsAndroid({
+  required String relativePath,
+  required String fileName,
+}) async {
+  final result = await _methodChannel.invokeMethod<Map>('createFileInDownloads', {
+    'relativePath': relativePath,
+    'fileName': fileName,
+  });
+  if (result == null) {
+    throw StateError('Android could not create $fileName in $relativePath');
+  }
+  return CreatedFileAndroid(
+    uri: result['uri'] as String,
+    fileDescriptor: result['fd'] as int,
+  );
+}
+
 /// Opens an existing document created by [createFileAndroid] for writing and
 /// discards its current content.
 ///

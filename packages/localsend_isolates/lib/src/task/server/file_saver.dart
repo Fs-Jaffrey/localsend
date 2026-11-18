@@ -48,6 +48,30 @@ Future<FileSaveTarget> prepareFileSaveTarget({
   required Set<String> createdDirectories,
   int? androidSdkInt,
 }) async {
+  // Scoped storage (Android 10+) forbids direct writes to the primary shared
+  // storage, which is where the app falls back to when no destination has been
+  // picked (/storage/emulated/0/Download). MediaStore is the supported way in
+  // and needs no permission, so those files are created through it instead of
+  // failing with EACCES.
+  if (!saveToGallery && androidSdkInt != null && androidSdkInt >= 29 && _needsMediaStore(destinationDirectory)) {
+    final components = sanitizeRelativeName(fileName);
+    final baseRelative = _relativeToPrimaryStorage(destinationDirectory);
+    final relativeDirectory = <String>[
+      if (baseRelative != null && baseRelative.isNotEmpty) baseRelative,
+      ...components.take(components.length - 1),
+    ].join('/');
+    _logger.info('Using MediaStore to save $fileName in ${relativeDirectory.isEmpty ? _fallbackDownloadDirectory : relativeDirectory}');
+    final createdFile = await android_channel.createFileInDownloadsAndroid(
+      relativePath: relativeDirectory.isEmpty ? _fallbackDownloadDirectory : relativeDirectory,
+      fileName: components.last,
+    );
+    return FileSaveTarget(
+      path: null,
+      fileDescriptor: createdFile.fileDescriptor,
+      displayPath: createdFile.uri,
+    );
+  }
+
   final parentDirectory = saveToGallery ? cacheDirectory : destinationDirectory;
 
   final (destinationPath, documentUri, finalName) = await digestFilePathAndPrepareDirectory(
@@ -249,6 +273,36 @@ Future<(String, String?, String)> digestFilePathAndPrepareDirectory({
 }
 
 final _sdCardPathRegex = RegExp(r'^/storage/([A-Fa-f0-9]{4}-[A-Fa-f0-9]{4})/(.*)$');
+
+/// The primary shared storage root on Android.
+const _primarySharedStorage = '/storage/emulated/0';
+
+/// Used when the destination is the storage root itself.
+const _fallbackDownloadDirectory = 'Download';
+
+/// Whether [path] lies on the primary shared storage but outside the app's own
+/// directories.
+///
+/// The app-specific directories (`Android/data`, `Android/media`, ...) stay
+/// writable without MediaStore, the rest of the shared storage does not.
+bool _needsMediaStore(String path) {
+  if (path == _primarySharedStorage) {
+    return true;
+  }
+  if (!path.startsWith('$_primarySharedStorage/')) {
+    return false;
+  }
+  return !path.startsWith('$_primarySharedStorage/Android/');
+}
+
+/// The part of [path] below the primary shared storage root,
+/// e.g. `Download` for `/storage/emulated/0/Download`.
+String? _relativeToPrimaryStorage(String path) {
+  if (path == _primarySharedStorage) {
+    return null;
+  }
+  return path.substring(_primarySharedStorage.length + 1);
+}
 
 class SdCardPath {
   final String sdCardId;

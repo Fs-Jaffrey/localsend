@@ -3,6 +3,7 @@ package org.localsend.localsend_app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
@@ -103,6 +105,8 @@ class MainActivity : FlutterActivity() {
                 "getFileDescriptor" -> handleGetFileDescriptor(call, result)
 
                 "createFile" -> handleCreateFile(call, result)
+
+                "createFileInDownloads" -> handleCreateFileInDownloads(call, result)
 
                 "openFileForWriting" -> handleOpenFileForWriting(call, result)
 
@@ -282,6 +286,65 @@ class MainActivity : FlutterActivity() {
             result.error("PERMISSION_DENIED", e.message ?: "Permission denied for content URI", null)
         } catch (e: Exception) {
             result.error("CREATE_FAILED", e.message ?: "Failed to create file", null)
+        }
+    }
+
+    /// Creates a file in the public "Downloads" collection through MediaStore.
+    ///
+    /// Used when the destination is a plain path on the primary shared storage
+    /// (e.g. /storage/emulated/0/Download) and the app holds no SAF grant for it.
+    /// Scoped storage blocks direct writes there, while inserting into
+    /// MediaStore requires no permission.
+    ///
+    /// Returns the content URI of the created file and an owned writable
+    /// descriptor, matching the shape of [handleCreateFile].
+    @SuppressLint("NewApi")
+    private fun handleCreateFileInDownloads(call: MethodCall, result: MethodChannel.Result) {
+        val fileName = call.argument<String>("fileName")
+        val relativePath = call.argument<String>("relativePath") ?: Environment.DIRECTORY_DOWNLOADS
+        if (fileName.isNullOrBlank()) {
+            result.error("INVALID_ARGUMENT", "Missing fileName", null)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.error("UNSUPPORTED", "MediaStore Downloads requires Android 10+", null)
+            return
+        }
+
+        var createdUri: Uri? = null
+        try {
+            val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                ?: "application/octet-stream"
+
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, relativePath.trim('/'))
+            }
+
+            val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            createdUri = contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("MediaStore did not create $fileName in $relativePath")
+
+            val parcelFileDescriptor = contentResolver.openFileDescriptor(createdUri, "wt")
+                ?: throw IllegalStateException("MediaStore returned no descriptor for $createdUri")
+
+            parcelFileDescriptor.use {
+                result.success(
+                    mapOf(
+                        "uri" to createdUri.toString(),
+                        "fd" to it.detachFd(),
+                    )
+                )
+            }
+        } catch (e: SecurityException) {
+            createdUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+            result.error("PERMISSION_DENIED", e.message ?: "Permission denied for MediaStore", null)
+        } catch (e: Exception) {
+            createdUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+            result.error("CREATE_FAILED", e.message ?: "Failed to create file in Downloads", null)
         }
     }
 
