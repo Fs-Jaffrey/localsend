@@ -89,27 +89,41 @@ class _WindowWatcherState extends State<WindowWatcher> with WindowListener, Refe
 
   @override
   Future<void> onWindowClose() async {
-    final windowOffset = await windowManager.getPosition();
-    final windowSize = await windowManager.getSize();
-    await _dimensionsController?.storeDimensions(windowOffset: windowOffset, windowSize: windowSize);
-
     if (!checkPlatformIsDesktop()) {
       return;
     }
 
+    // Persisting the dimensions must never block closing: when the window is
+    // already gone (or minimized) these calls can throw, and an exception here
+    // would leave the close guard active with the window still open.
     try {
-      if (ref.read(settingsProvider).minimizeToTray) {
-        await hideToTray();
+      final windowOffset = await windowManager.getPosition();
+      final windowSize = await windowManager.getSize();
+      await _dimensionsController?.storeDimensions(windowOffset: windowOffset, windowSize: windowSize);
+    } catch (e) {
+      _logger.warning('Failed to persist window dimensions', e);
+    }
+
+    try {
+      final keepRunning = ref.read(settingsProvider).minimizeToTray;
+      // Hiding without a tray icon would leave the app running but unreachable,
+      // which is what happens when the tray icon failed to initialize (e.g. a
+      // taskbar shortcut starts the process with a different working directory).
+      if (keepRunning && isTrayReady) {
+        await hideToTray().timeout(const Duration(seconds: 2));
       } else {
         try {
-          await destroyTray();
+          await destroyTray().timeout(const Duration(seconds: 2));
         } catch (e) {
           _logger.warning('Failed to destroy tray', e);
         }
+        await windowManager.setPreventClose(false);
         exit(0);
       }
     } catch (e) {
-      _logger.warning('Failed to close window', e);
+      _logger.warning('Failed to close window, exiting instead', e);
+      // Never stay alive with neither a visible window nor a tray icon.
+      exit(0);
     }
   }
 

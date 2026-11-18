@@ -12,6 +12,17 @@ import 'package:window_manager/window_manager.dart';
 
 final _logger = Logger('TrayHelper');
 
+/// Whether the tray icon was created successfully.
+///
+/// When the icon could not be created (e.g. the asset path cannot be resolved
+/// because the process was started with a different working directory, as
+/// happens for a taskbar shortcut), hiding the window would leave the app
+/// running with no way to bring it back. Callers use this to fall back to
+/// exiting instead.
+bool _trayReady = false;
+
+bool get isTrayReady => _trayReady;
+
 enum TrayEntry {
   open,
   close,
@@ -26,6 +37,7 @@ Future<void> initTray() async {
       await tm.trayManager.setIcon(Assets.img.logo);
     } else if (checkPlatform([TargetPlatform.macOS])) {
       // The menu bar icon will created in AppDelegate.swift
+      _trayReady = true;
       return;
     } else if (checkPlatform([TargetPlatform.linux])) {
       String icon;
@@ -57,7 +69,9 @@ Future<void> initTray() async {
     if (!checkPlatform([TargetPlatform.linux])) {
       await tm.trayManager.setToolTip(t.appName);
     }
+    _trayReady = true;
   } catch (e) {
+    _trayReady = false;
     _logger.warning('Failed to init tray', e);
   }
 }
@@ -96,6 +110,7 @@ Future<void> showFromTray() async {
 }
 
 Future<void> destroyTray() async {
+  _trayReady = false;
   if (!checkPlatform([TargetPlatform.linux])) {
     await tm.trayManager.destroy();
   }
