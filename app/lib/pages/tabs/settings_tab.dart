@@ -259,14 +259,6 @@ class SettingsTab extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (checkPlatformWithGallery())
-                  _BooleanEntry(
-                    label: t.settingsTab.receive.saveToGallery,
-                    value: vm.settings.saveToGallery,
-                    onChanged: (b) async {
-                      await ref.notifier(settingsProvider).setSaveToGallery(b);
-                    },
-                  ),
                 _BooleanEntry(
                   label: t.settingsTab.receive.autoFinish,
                   value: vm.settings.autoFinish,

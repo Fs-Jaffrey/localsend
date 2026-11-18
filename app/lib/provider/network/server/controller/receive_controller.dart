@@ -115,7 +115,10 @@ class ReceiveController {
           endTime: null,
           destinationDirectory: destinationDir,
           cacheDirectory: cacheDir,
-          saveToGallery: checkPlatformWithGallery() && settings.saveToGallery && files.values.every((f) => !f.fileName.contains('/')),
+          // Always save to the configured destination directory, regardless of file type.
+          // Saving images/videos to the gallery would scatter them across type-specific
+          // folders (Pictures/Movies) instead of the folder the user picked.
+          saveToGallery: false,
           createdDirectories: {},
         ),
       ),
