@@ -1,11 +1,15 @@
 import 'dart:convert';
 
 /// How a whitelist entry identifies a sender.
+///
+/// Only [fingerprint] (the device ID) is matched. [ip] is kept solely to be
+/// able to deserialize entries written by older builds; such entries are
+/// ignored by [ReceiveWhitelist.matches] and [ReceiveWhitelist.contains].
 enum ReceiveWhitelistEntryType {
   /// The TLS certificate fingerprint of the sender (unspoofable, survives IP changes).
   fingerprint,
 
-  /// The IPv4/IPv6 address of the sender (survives app reinstalls / cert resets).
+  /// Legacy: the IPv4/IPv6 address of the sender. No longer matched.
   ip,
 }
 
@@ -15,7 +19,7 @@ enum ReceiveWhitelistEntryType {
 /// serialized as JSON into a `SharedPreferences` string list, so no code
 /// generation (`dart_mappable`) is required.
 class ReceiveWhitelistEntry {
-  /// The fingerprint or IP, depending on [type].
+  /// The fingerprint (or, for legacy entries, the IP) of the sender.
   final String value;
 
   final ReceiveWhitelistEntryType type;
@@ -45,23 +49,11 @@ class ReceiveWhitelistEntry {
     );
   }
 
-  factory ReceiveWhitelistEntry.ip({
-    required String ip,
-    required String alias,
-  }) {
-    return ReceiveWhitelistEntry(
-      value: ip.trim(),
-      type: ReceiveWhitelistEntryType.ip,
-      alias: alias,
-      addedAt: DateTime.now().millisecondsSinceEpoch,
-    );
-  }
-
   String get displayName => alias.isEmpty ? value : alias;
 
   String get typeLabel => switch (type) {
     ReceiveWhitelistEntryType.fingerprint => 'Fingerprint',
-    ReceiveWhitelistEntryType.ip => 'IP',
+    ReceiveWhitelistEntryType.ip => 'Legacy IP',
   };
 
   ReceiveWhitelistEntry copyWith({String? alias}) {

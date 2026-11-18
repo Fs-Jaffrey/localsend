@@ -18,7 +18,7 @@ void main() {
       final whitelist = ReceiveWhitelist(
         enabled: true,
         entries: [
-          ReceiveWhitelistEntry.ip(ip: '192.168.1.23', alias: 'PC'),
+          ReceiveWhitelistEntry(value: '192.168.1.23', type: ReceiveWhitelistEntryType.ip, alias: 'PC'),
         ],
       );
       expect(whitelist.matches(fingerprint: null), isFalse);
@@ -71,7 +71,7 @@ void main() {
         enabled: true,
         entries: [
           ReceiveWhitelistEntry.fingerprint(fingerprint: 'AB:CD', alias: 'Phone'),
-          ReceiveWhitelistEntry.ip(ip: '192.168.1.23', alias: 'PC'),
+          ReceiveWhitelistEntry(value: '192.168.1.23', type: ReceiveWhitelistEntryType.ip, alias: 'PC'),
         ],
       );
       final restored = ReceiveWhitelist.fromJsonString(whitelist.toJsonString());

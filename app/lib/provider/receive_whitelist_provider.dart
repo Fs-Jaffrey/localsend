@@ -2,7 +2,8 @@ import 'package:localsend_app/model/persistence/receive_whitelist.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
-/// Stores the auto-accept whitelist (fingerprint + IP).
+/// Stores the auto-accept whitelist, keyed by device ID (TLS certificate
+/// fingerprint). Legacy IP entries are read from storage but never matched.
 ///
 /// Kept separate from the settings provider on purpose: it is a growing list
 /// rather than a scalar setting, mirrors the favorites provider, and needs no
