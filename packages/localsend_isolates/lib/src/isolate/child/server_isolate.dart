@@ -521,6 +521,10 @@ Future<void> setupHttpServerIsolate(
                       session: session,
                       sessionId: sessionId,
                       fileId: baseFileId,
+                      // The Rust bridge indexes pending uploads by the raw,
+                      // decorated file ID. Answering with the stripped ID
+                      // leaves the request waiting for a target forever.
+                      requestFileId: fileId,
                       file: file,
                       isFinal: isFinal,
                       emit: emit,
@@ -646,6 +650,7 @@ Future<void> _handleFileUpload({
   required _ReceiveSession session,
   required String sessionId,
   required String fileId,
+  required String requestFileId,
   required FileDto file,
   required bool isFinal,
   required void Function(HttpServerEvent event) emit,
@@ -691,13 +696,22 @@ Future<void> _handleFileUpload({
             androidSdkInt: config.androidSdkInt,
           );
     session.targets[fileId] = target;
+
+    // SAF/MediaStore descriptors are write-only streams: they cannot be
+    // seeked to a resume offset and reopening them truncates what was already
+    // written. Reject intermediate chunks so the sender falls back quickly to
+    // a single full upload instead of retrying every chunk in vain.
+    if (!isFinal && target.fileDescriptor != null) {
+      await ref.read(httpServerProvider).failFileUpload(sessionId: sessionId, fileId: requestFileId);
+      return;
+    }
   } catch (e, st) {
     _logger.severe('Failed to prepare save target', e, st);
 
     // The Rust server is still waiting for the target; failing it ends the
     // sender's request which would otherwise hang forever.
     try {
-      await ref.read(httpServerProvider).failFileUpload(sessionId: sessionId, fileId: fileId);
+      await ref.read(httpServerProvider).failFileUpload(sessionId: sessionId, fileId: requestFileId);
     } catch (e) {
       _logger.warning('Could not fail the pending file upload', e);
     }
@@ -712,7 +726,7 @@ Future<void> _handleFileUpload({
         .read(httpServerProvider)
         .respondFileUpload(
           sessionId: sessionId,
-          fileId: fileId,
+          fileId: requestFileId,
           path: target.path,
           fileDescriptor: target.fileDescriptor,
           fileSize: dartFile.size,
