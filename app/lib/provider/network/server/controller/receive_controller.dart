@@ -745,11 +745,12 @@ void _cancelBySender(ServerUtils server) {
     ),
   );
 
-  closeSession();
+  server.ref.notifier(serverProvider).closeSession();
 
   // The sender has ended the transfer, so there is nothing left to receive.
   // Go back to the receive tab; pushRootImmediately covers both the waiting
   // ([ReceivePage]/[ReceiveOptionsPage]) and in-progress ([ProgressPage]) cases.
+  // ignore: discarded_futures
   Routerino.context.pushRootImmediately(() => const HomePage(initialTab: HomeTab.receive, appStart: false));
 }
 
