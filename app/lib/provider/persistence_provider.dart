@@ -78,6 +78,7 @@ const _portKey = 'ls_port';
 const _networkWhitelistKey = 'ls_network_whitelist';
 const _networkBlacklistKey = 'ls_network_blacklist';
 const _timeoutKey = 'ls_timeout';
+const _sendTimeoutSecondsKey = 'ls_send_timeout_seconds';
 const _multicastGroupKey = 'ls_multicast_group';
 const _destinationKey = 'ls_destination';
 const _saveToGallery = 'ls_save_to_gallery';
@@ -395,6 +396,15 @@ class PersistenceService {
 
   Future<void> setDiscoveryTimeout(int timeout) async {
     await _prefs.setInt(_timeoutKey, timeout);
+  }
+
+  /// 0 means no time limit for a send task.
+  int getSendTimeoutSeconds() {
+    return _prefs.getInt(_sendTimeoutSecondsKey) ?? 0;
+  }
+
+  Future<void> setSendTimeoutSeconds(int seconds) async {
+    await _prefs.setInt(_sendTimeoutSecondsKey, seconds);
   }
 
   bool getShareViaLinkAutoAccept() {

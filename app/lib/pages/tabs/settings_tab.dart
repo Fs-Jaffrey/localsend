@@ -313,6 +313,19 @@ class SettingsTab extends StatelessWidget {
                       await ref.notifier(settingsProvider).setCreateChecksums(b);
                     },
                   ),
+                  _SettingsEntry(
+                    label: '发送时间限制（秒，0=不限时）',
+                    child: TextFieldTv(
+                      name: '发送时间限制',
+                      controller: vm.sendTimeoutController,
+                      onChanged: (s) async {
+                        final seconds = int.tryParse(s);
+                        if (seconds != null && seconds >= 0) {
+                          await ref.notifier(settingsProvider).setSendTimeoutSeconds(seconds);
+                        }
+                      },
+                    ),
+                  ),
                 ],
               ),
             _SettingsSection(

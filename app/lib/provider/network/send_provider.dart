@@ -59,6 +59,10 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
   /// Session ID -> Cancel token
   final _prepareUploadCancelTokens = <String, rust_cancel.RsCancellationToken>{};
 
+  /// Timers that cancel a send task once its configured time limit is hit.
+  /// Task ID -> Timer
+  final _sendTimeoutTimers = <int, Timer>{};
+
   @override
   Map<String, SendSessionState> init() {
     return {};
@@ -637,6 +641,17 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
       ),
     );
 
+    final sendTimeoutSeconds = ref.read(settingsProvider).sendTimeoutSeconds;
+    if (sendTimeoutSeconds > 0) {
+      _sendTimeoutTimers[taskResult.taskId] = Timer(
+        Duration(seconds: sendTimeoutSeconds),
+        () {
+          _logger.warning('Send task ${taskResult.taskId} exceeded $sendTimeoutSeconds s, cancelling session $sessionId');
+          cancelSession(sessionId);
+        },
+      );
+    }
+
     try {
       await for (final event in taskResult.events) {
         switch (event) {
@@ -697,6 +712,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
         ),
       );
     } finally {
+      _sendTimeoutTimers.remove(taskResult.taskId)?.cancel();
       state = state.updateSession(
         sessionId: sessionId,
         state: (s) => s?.copyWith(

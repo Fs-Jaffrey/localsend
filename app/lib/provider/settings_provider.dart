@@ -78,6 +78,7 @@ class SettingsService extends PureNotifier<SettingsState> {
     createChecksums: _persistence.getCreateChecksums(),
     verifyChecksums: _persistence.getVerifyChecksums(),
     discoveryTimeout: _persistence.getDiscoveryTimeout(),
+    sendTimeoutSeconds: _persistence.getSendTimeoutSeconds(),
     advancedSettings: _persistence.getAdvancedSettingsEnabled(),
   );
 
@@ -148,6 +149,13 @@ class SettingsService extends PureNotifier<SettingsState> {
     await _persistence.setDiscoveryTimeout(timeout);
     state = state.copyWith(
       discoveryTimeout: timeout,
+    );
+  }
+
+  Future<void> setSendTimeoutSeconds(int seconds) async {
+    await _persistence.setSendTimeoutSeconds(seconds);
+    state = state.copyWith(
+      sendTimeoutSeconds: seconds,
     );
   }
 

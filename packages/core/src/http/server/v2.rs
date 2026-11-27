@@ -359,6 +359,31 @@ pub(crate) async fn prepare_upload(
     .into_response())
 }
 
+/// Parses the optional `@<offset>@<length>` suffix used by resumable uploads.
+///
+/// The sender keeps the application-level file ID stable (it is used by the UI
+/// and by the progress events) and only decorates the HTTP `fileId` parameter.
+/// Old senders are unaffected: without a valid suffix this returns the input
+/// unchanged with no chunk information.
+fn parse_chunked_file_id(file_id: &str) -> (&str, Option<(u64, u64)>) {
+    let Some((prefix, length)) = file_id.rsplit_once('@') else {
+        return (file_id, None);
+    };
+    let Ok(length) = length.parse::<u64>() else {
+        return (file_id, None);
+    };
+    let Some((base, offset)) = prefix.rsplit_once('@') else {
+        return (file_id, None);
+    };
+    if base.is_empty() {
+        return (file_id, None);
+    }
+    let Ok(offset) = offset.parse::<u64>() else {
+        return (file_id, None);
+    };
+    (base, Some((offset, length)))
+}
+
 pub(crate) async fn upload(
     req: Request<Incoming>,
     state: AppState,
@@ -378,6 +403,12 @@ pub(crate) async fn upload(
         ));
     };
 
+    // Resumable uploads decorate the HTTP file ID with `@<offset>@<length>`.
+    // The session uses the undecorated ID; the event keeps the decorated one
+    // so the application can tell a chunk from a complete upload.
+    let raw_file_id = file_id.to_string();
+    let (file_id, chunk) = parse_chunked_file_id(file_id);
+
     // Validate the request and mark the file as in progress.
     let file_dto = {
         let mut slot = v2.session.lock().await;
@@ -394,15 +425,47 @@ pub(crate) async fn upload(
             return Err(invalid_token_error());
         }
         file.status = FileStatusV2::InProgress;
-        file.attempts = file.attempts.saturating_add(1);
         file.dto.clone()
     };
 
     // Marks the file as failed if this request is aborted mid-transfer.
-    let mut upload_guard = UploadGuard::new(v2.clone(), session_id.clone(), file_id.clone());
+    let mut upload_guard = UploadGuard::new(v2.clone(), session_id.clone(), file_id.to_string());
 
     let file_size = file_dto.size;
-    let expected_sha256 = match v2.verify_checksums {
+    let (offset, chunk_len, is_chunked, is_final) = match chunk {
+        Some((offset, len)) => {
+            let end = offset
+                .checked_add(len)
+                .filter(|end| *end <= file_size);
+            if len == 0 || end.is_none() {
+                return Err(AppError::Message(
+                    StatusCode::BAD_REQUEST,
+                    "Invalid resume offset".to_string(),
+                ));
+            }
+            (offset, len, true, end == Some(file_size))
+        }
+        None => (0, file_size, false, true),
+    };
+
+    {
+        let mut slot = v2.session.lock().await;
+        if let Some(SessionStateV2::Active(session)) = slot.as_mut() {
+            if let Some(file) = session.files.get_mut(file_id) {
+                // A full upload counts towards the retry limit. Individual
+                // chunks of a resumable upload must not: there is one per
+                // 512 KiB of file content.
+                if offset == 0 && chunk_len == file_size {
+                    file.attempts = file.attempts.saturating_add(1);
+                }
+            }
+        }
+    }
+
+    let expected_sha256 = match v2.verify_checksums && !is_chunked {
+        // A chunk only carries part of the file, so a per-request hash cannot
+        // be compared with the whole-file hash. Each chunk is acknowledged
+        // separately and size-checked by the file writer instead.
         true => file_dto.sha256.clone(),
         false => None,
     };
@@ -417,34 +480,51 @@ pub(crate) async fn upload(
 
     let event = ServerEventV2::FileUpload {
         session_id: session_id.clone(),
-        file_id: file_id.clone(),
+        file_id: raw_file_id,
         file: file_dto,
         target_tx,
     };
     if v2.event_tx.send(event).await.is_err() {
-        upload_guard.finish(SaveResult::Failed).await;
+        upload_guard
+            .finish(if is_chunked {
+                SaveResult::Partial
+            } else {
+                SaveResult::Failed
+            })
+            .await;
         return Err(AppError::Status(StatusCode::INTERNAL_SERVER_ERROR));
     }
 
     let Ok(target) = target_rx.await else {
-        upload_guard.finish(SaveResult::Failed).await;
+        upload_guard
+            .finish(if is_chunked {
+                SaveResult::Partial
+            } else {
+                SaveResult::Failed
+            })
+            .await;
         return Err(AppError::Status(StatusCode::INTERNAL_SERVER_ERROR));
     };
 
     let result = common::save::save_req_to_target(
         req,
         target,
-        file_size,
+        offset + chunk_len,
         expected_sha256.as_deref(),
         timestamps,
+        offset,
+        is_chunked,
+        is_final,
     )
     .await;
 
     upload_guard.finish(result).await;
 
     match result {
-        SaveResult::Success => Ok(Response::new(empty_body())),
-        SaveResult::Failed => Err(AppError::Status(StatusCode::INTERNAL_SERVER_ERROR)),
+        SaveResult::Success | SaveResult::PartialSuccess => Ok(Response::new(empty_body())),
+        SaveResult::Failed | SaveResult::Partial => {
+            Err(AppError::Status(StatusCode::INTERNAL_SERVER_ERROR))
+        }
         SaveResult::HashMismatch => Err(AppError::Message(
             StatusCode::UNPROCESSABLE_ENTITY,
             "Checksum mismatch".to_string(),
@@ -663,6 +743,9 @@ async fn finalize_file(v2: &V2State, session_id: &str, file_id: &str, result: Sa
             if file.status == FileStatusV2::InProgress {
                 file.status = match result {
                     SaveResult::Success => FileStatusV2::Finished,
+                    // A resumable upload keeps the file pending between
+                    // chunks and after an interrupted chunk.
+                    SaveResult::PartialSuccess | SaveResult::Partial => FileStatusV2::Pending,
                     SaveResult::HashMismatch if file.attempts < MAX_UPLOAD_ATTEMPTS => {
                         FileStatusV2::Pending
                     }

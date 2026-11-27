@@ -39,6 +39,7 @@ class SettingsState with SettingsStateMappable {
   final bool createChecksums; // create checksums when sending files
   final bool verifyChecksums; // verify checksums when receiving files
   final int discoveryTimeout;
+  final int sendTimeoutSeconds; // 0 = no time limit for a send task
   final bool advancedSettings;
 
   const SettingsState({
@@ -72,6 +73,7 @@ class SettingsState with SettingsStateMappable {
     required this.createChecksums,
     required this.verifyChecksums,
     required this.discoveryTimeout,
+    required this.sendTimeoutSeconds,
     required this.advancedSettings,
   });
 }

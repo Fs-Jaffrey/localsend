@@ -100,15 +100,26 @@ pub(crate) enum SaveResult {
 
     /// The received bytes do not match the expected SHA-256 checksum.
     HashMismatch,
+
+    /// A chunk was accepted but the file is not complete yet.
+    /// The session file goes back to `Pending` for the next chunk.
+    PartialSuccess,
+
+    /// An upload attempt was aborted. For chunked uploads the already written
+    /// chunks are kept, so the sender may retry from the last chunk.
+    Partial,
 }
 
 /// Forwards the body of `req` to `target`.
 pub(crate) async fn save_req_to_target(
     req: Request<Incoming>,
     target: FileUploadTarget,
-    file_size: u64,
+    expected_end: u64,
     expected_sha256: Option<&str>,
     timestamps: FileTimestamps,
+    offset: u64,
+    is_chunked: bool,
+    is_final: bool,
 ) -> SaveResult {
     use sha2::{Digest, Sha256};
 
@@ -128,11 +139,21 @@ pub(crate) async fn save_req_to_target(
         } => {
             let (binary_tx, result_rx) = spawn_file_writer(
                 async move {
-                    tokio::fs::File::create(&path)
+                    let mut options = tokio::fs::OpenOptions::new();
+                    options.write(true).create(true);
+                    // Only the first chunk truncates an existing file. Later
+                    // chunks append at their offset so a resumed transfer
+                    // keeps the bytes already written.
+                    if offset == 0 {
+                        options.truncate(true);
+                    }
+                    options
+                        .open(&path)
                         .await
                         .map_err(|e| format!("Failed to create {}: {e}", path.display()))
                 },
-                file_size,
+                expected_end,
+                offset,
                 progress_tx,
                 timestamps,
             );
@@ -153,7 +174,8 @@ pub(crate) async fn save_req_to_target(
                     let std_file = unsafe { std::fs::File::from_raw_fd(fd) };
                     Ok(tokio::fs::File::from_std(std_file))
                 },
-                file_size,
+                expected_end,
+                offset,
                 progress_tx,
                 timestamps,
             );
@@ -208,7 +230,11 @@ pub(crate) async fn save_req_to_target(
                 false => None,
             };
             break 'outcome (
-                SaveResult::Failed,
+                if is_chunked {
+                    SaveResult::Partial
+                } else {
+                    SaveResult::Failed
+                },
                 error.or(Some("Upload aborted".to_string())),
             );
         }
@@ -217,9 +243,23 @@ pub(crate) async fn save_req_to_target(
             Ok(Ok(())) => (),
             Ok(Err(err)) => {
                 tracing::warn!("Failed to process file: {err}");
-                break 'outcome (SaveResult::Failed, Some(err));
+                break 'outcome (
+                    if is_chunked {
+                        SaveResult::Partial
+                    } else {
+                        SaveResult::Failed
+                    },
+                    Some(err),
+                );
             }
-            Err(_) => break 'outcome (SaveResult::Failed, Some("Upload aborted".to_string())),
+            Err(_) => break 'outcome (
+                if is_chunked {
+                    SaveResult::Partial
+                } else {
+                    SaveResult::Failed
+                },
+                Some("Upload aborted".to_string()),
+            ),
         }
 
         if let (Some(hasher), Some(expected)) = (hasher, expected_sha256) {
@@ -233,7 +273,14 @@ pub(crate) async fn save_req_to_target(
             }
         }
 
-        (SaveResult::Success, None)
+        (
+            if is_chunked && !is_final {
+                SaveResult::PartialSuccess
+            } else {
+                SaveResult::Success
+            },
+            None,
+        )
     };
 
     if let Some(app_result_tx) = app_result_tx {
@@ -251,7 +298,8 @@ pub(crate) async fn save_req_to_target(
 /// Returns the sender for the binary chunks and a receiver for the final result.
 fn spawn_file_writer(
     open: impl Future<Output = Result<tokio::fs::File, String>> + Send + 'static,
-    expected_size: u64,
+    expected_end: u64,
+    offset: u64,
     progress_tx: Option<mpsc::Sender<u64>>,
     timestamps: FileTimestamps,
 ) -> (mpsc::Sender<Bytes>, oneshot::Receiver<Result<(), String>>) {
@@ -260,7 +308,7 @@ fn spawn_file_writer(
 
     tokio::spawn(async move {
         let result =
-            write_file_from_receiver(open, expected_size, &mut binary_rx, progress_tx, timestamps)
+            write_file_from_receiver(open, expected_end, offset, &mut binary_rx, progress_tx, timestamps)
                 .await;
         // Unblock the request handler if it is still sending chunks.
         binary_rx.close();
@@ -272,7 +320,7 @@ fn spawn_file_writer(
 
 /// Writes all chunks received on `rx` to the file provided by `open`.
 ///
-/// Fails if the total number of written bytes does not match `expected_size`
+/// Fails if the total number of written bytes does not match `expected_end`
 /// (e.g. the sender disconnected mid-transfer).
 ///
 /// The file is truncated to the written size, so that a target that pointed at
@@ -283,20 +331,26 @@ fn spawn_file_writer(
 /// no path to address the file by afterwards.
 async fn write_file_from_receiver(
     open: impl Future<Output = Result<tokio::fs::File, String>>,
-    expected_size: u64,
+    expected_end: u64,
+    offset: u64,
     rx: &mut mpsc::Receiver<Bytes>,
     progress_tx: Option<mpsc::Sender<u64>>,
     timestamps: FileTimestamps,
 ) -> Result<(), String> {
-    use tokio::io::AsyncWriteExt;
+    use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
     let mut file = tokio::io::BufWriter::with_capacity(WRITE_BUFFER_SIZE, open.await?);
-    let mut written: u64 = 0;
+    if offset > 0 {
+        file.seek(std::io::SeekFrom::Start(offset))
+            .await
+            .map_err(|e| format!("Failed to seek to {offset}: {e}"))?;
+    }
+    let mut written: u64 = offset;
     while let Some(chunk) = rx.recv().await {
         written += chunk.len() as u64;
-        if written > expected_size {
+        if written > expected_end {
             return Err(format!(
-                "Expected {expected_size} bytes, received at least {written}"
+                "Expected {expected_end} bytes, received at least {written}"
             ));
         }
         file.write_all(&chunk)
@@ -312,9 +366,9 @@ async fn write_file_from_receiver(
         .map_err(|e| format!("Failed to flush file: {e}"))?;
     let file = file.into_inner();
 
-    if written != expected_size {
+    if written != expected_end {
         return Err(format!(
-            "Expected {expected_size} bytes, received {written}"
+            "Expected {expected_end} bytes, received {written}"
         ));
     }
 

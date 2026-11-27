@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:localsend_isolates/isolate.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -21,6 +23,13 @@ const _concurrency = 2;
 /// Must not exceed MAX_UPLOAD_ATTEMPTS of the Rust server which stops
 /// accepting retries at some point.
 const _maxUploadAttempts = 3;
+
+/// Size of one resumable chunk. A failed chunk is retried from its beginning,
+/// so a weak Wi-Fi connection only loses at most this much progress.
+const _resumeChunkSize = 512 * 1024;
+
+/// How often one chunk is retried before falling back to a full upload.
+const _maxChunkAttempts = 5;
 
 sealed class BaseHttpUploadTask {}
 
@@ -105,6 +114,117 @@ class HttpUploadFileFailedEvent extends HttpUploadEvent {
 /// Task ID -> CancelToken
 final _cancelTokenProvider = Provider((ref) => <int, RsCancellationToken>{});
 
+/// Performs one HTTP upload request.
+///
+/// [requestFileId] may carry a resumable `@<offset>@<length>` suffix; the
+/// application-level [HttpUploadFile.fileId] stays unchanged for progress
+/// events and for the UI.
+Future<void> _uploadSingle({
+  required Ref ref,
+  required RsHttpClient client,
+  required HttpUploadFilesTask uploadTask,
+  required HttpUploadFile file,
+  required String requestFileId,
+  required Stream<List<int>>? stream,
+  required String? path,
+  required int? fileDescriptor,
+  required int contentLength,
+  required void Function(double progress) onSendProgress,
+  required RsCancellationToken cancelToken,
+}) {
+  return ref.read(httpUploadProvider).upload(
+        client: client,
+        stream: stream,
+        path: path,
+        fileDescriptor: fileDescriptor,
+        contentLength: contentLength,
+        target: uploadTask.device,
+        remoteSessionId: uploadTask.remoteSessionId,
+        fileId: requestFileId,
+        token: file.remoteFileToken,
+        onSendProgress: onSendProgress,
+        cancelToken: cancelToken,
+      );
+}
+
+/// Uploads [file] in fixed-size chunks so an interrupted request only loses
+/// the current chunk. Each chunk is acknowledged with HTTP 200 before the
+/// next one starts, which is what makes the resume point reliable.
+Future<void> _uploadInChunks({
+  required Ref ref,
+  required int taskId,
+  required RsHttpClient client,
+  required HttpUploadFilesTask uploadTask,
+  required HttpUploadFile file,
+  required String? filePath,
+  required RsCancellationToken cancelToken,
+  required void Function(double progress) onSendProgress,
+}) async {
+  final fileSize = file.fileSize;
+  var offset = 0;
+  while (offset < fileSize) {
+    if (!ref.read(_cancelTokenProvider).containsKey(taskId)) {
+      return;
+    }
+    final length = _resumeChunkSize < fileSize - offset ? _resumeChunkSize : fileSize - offset;
+    final end = offset + length;
+    Object? lastError;
+
+    for (var attempt = 1; attempt <= _maxChunkAttempts; attempt++) {
+      if (!ref.read(_cancelTokenProvider).containsKey(taskId)) {
+        return;
+      }
+      final chunkStream = file.fileBytes != null
+          ? Stream<List<int>>.value(file.fileBytes!.sublist(offset, end))
+          : File(filePath!).openRead(offset, end);
+      try {
+        await _uploadSingle(
+          ref: ref,
+          client: client,
+          uploadTask: uploadTask,
+          file: file,
+          requestFileId: '${file.fileId}@$offset@$length',
+          stream: chunkStream,
+          path: null,
+          fileDescriptor: null,
+          contentLength: length,
+          onSendProgress: (progress) {
+            final overall = (offset + progress * length) / fileSize;
+            onSendProgress(overall.clamp(0.0, 1.0).toDouble());
+          },
+          cancelToken: cancelToken,
+        );
+        lastError = null;
+        break;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+
+    if (lastError != null) {
+      // The receiver may not support seeking (e.g. an Android SAF document).
+      // Fall back to one ordinary full upload from byte 0 on the same session.
+      await _uploadSingle(
+        ref: ref,
+        client: client,
+        uploadTask: uploadTask,
+        file: file,
+        requestFileId: file.fileId,
+        stream: file.fileBytes != null ? Stream<List<int>>.value(file.fileBytes!) : null,
+        path: filePath,
+        fileDescriptor: null,
+        contentLength: fileSize,
+        onSendProgress: onSendProgress,
+        cancelToken: cancelToken,
+      );
+      return;
+    }
+
+    offset = end;
+    onSendProgress(offset / fileSize);
+  }
+}
+
 Future<void> setupHttpUploadIsolate(
   Stream<SendToIsolateData<IsolateTask<BaseHttpUploadTask>>> receiveFromMain,
   void Function(IsolateTaskStreamResult<HttpUploadEvent>) sendToMain,
@@ -156,48 +276,61 @@ Future<void> setupHttpUploadIsolate(
             ),
           );
 
+          void reportProgress(double progress) {
+            sendToMain(
+              IsolateTaskStreamResult.event(
+                id: task.id,
+                data: HttpUploadFileProgressEvent(
+                  fileId: file.fileId,
+                  progress: progress,
+                ),
+              ),
+            );
+          }
+
           try {
             final filePath = file.filePath;
             final isContentUri = filePath?.startsWith('content://') ?? false;
+            final canResume = file.fileBytes != null || (filePath != null && !isContentUri);
 
-            for (var attempt = 1; ; attempt++) {
-              // The file descriptor is consumed by the upload, so a fresh one
-              // is needed for every attempt.
-              final fileDescriptor = isContentUri ? await getFileDescriptorAndroid(uri: filePath!) : null;
-
-              try {
-                await ref
-                    .read(httpUploadProvider)
-                    .upload(
-                      client: client,
-                      stream: filePath == null && file.fileBytes != null ? Stream.value(file.fileBytes!) : null,
-                      path: !isContentUri ? filePath : null,
-                      fileDescriptor: fileDescriptor,
-                      contentLength: file.fileSize,
-                      target: uploadTask.device,
-                      remoteSessionId: uploadTask.remoteSessionId,
-                      fileId: file.fileId,
-                      token: file.remoteFileToken,
-                      onSendProgress: (progress) {
-                        sendToMain(
-                          IsolateTaskStreamResult.event(
-                            id: task.id,
-                            data: HttpUploadFileProgressEvent(
-                              fileId: file.fileId,
-                              progress: progress,
-                            ),
-                          ),
-                        );
-                      },
-                      cancelToken: cancelToken,
-                    );
-                break;
-              } on RsHttpClientError_StatusCode catch (e) {
-                if (e.status != 422 || attempt >= _maxUploadAttempts) {
-                  rethrow;
+            if (canResume) {
+              await _uploadInChunks(
+                ref: ref,
+                taskId: task.id,
+                client: client,
+                uploadTask: uploadTask,
+                file: file,
+                filePath: filePath,
+                cancelToken: cancelToken,
+                onSendProgress: reportProgress,
+              );
+            } else {
+              // A content URI can only be read as a whole, so keep the
+              // original full-file upload for that case.
+              for (var attempt = 1; ; attempt++) {
+                final fileDescriptor = await getFileDescriptorAndroid(uri: filePath!);
+                try {
+                  await _uploadSingle(
+                    ref: ref,
+                    client: client,
+                    uploadTask: uploadTask,
+                    file: file,
+                    requestFileId: file.fileId,
+                    stream: null,
+                    path: null,
+                    fileDescriptor: fileDescriptor,
+                    contentLength: file.fileSize,
+                    onSendProgress: reportProgress,
+                    cancelToken: cancelToken,
+                  );
+                  break;
+                } on RsHttpClientError_StatusCode catch (e) {
+                  if (e.status != 422 || attempt >= _maxUploadAttempts) {
+                    rethrow;
+                  }
+                  // The receiver discarded the file because its checksum did
+                  // not match (e.g. the file changed while being read).
                 }
-                // The receiver discarded the file because its checksum did not
-                // match (e.g. the file changed while being read). Send it again.
               }
             }
 

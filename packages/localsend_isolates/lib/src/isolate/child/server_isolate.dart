@@ -21,6 +21,23 @@ import 'package:typed_isolates/typed_isolates.dart';
 
 final _logger = Logger('HttpServerIsolate');
 
+/// A resumable upload carries `@<offset>@<length>` in the HTTP file ID.
+/// The Rust server keeps that decoration in its event so the receiver can
+/// distinguish intermediate chunks from the final chunk.
+({String fileId, int? offset, int? length}) _parseResumableFileId(String raw) {
+  final parts = raw.split('@');
+  if (parts.length < 3) {
+    return (fileId: raw, offset: null, length: null);
+  }
+  final length = int.tryParse(parts.last);
+  final offset = int.tryParse(parts[parts.length - 2]);
+  final base = parts.sublist(0, parts.length - 2).join('@');
+  if (length == null || offset == null || base.isEmpty) {
+    return (fileId: raw, offset: null, length: null);
+  }
+  return (fileId: base, offset: offset, length: length);
+}
+
 sealed class BaseHttpServerTask {}
 
 /// Starts the HTTP server.
@@ -470,9 +487,14 @@ Future<void> setupHttpServerIsolate(
                     ),
                   );
                 case RsServerEvent_FileUpload(:final sessionId, :final fileId, :final file):
+                  final parsed = _parseResumableFileId(fileId);
+                  final baseFileId = parsed.fileId;
+                  final isFinal = parsed.offset == null ||
+                      parsed.length == null ||
+                      BigInt.from(parsed.offset! + parsed.length!) >= file.size;
                   final session = holder.session;
-                  if (session == null || session.config.sessionId != sessionId || !session.config.fileNameMap.containsKey(fileId)) {
-                    _logger.warning('Rejecting upload of file $fileId: no matching active session');
+                  if (session == null || session.config.sessionId != sessionId || !session.config.fileNameMap.containsKey(baseFileId)) {
+                    _logger.warning('Rejecting upload of file $baseFileId: no matching active session');
                     // Reject the upload (and any further ones) by cancelling the session.
                     unawaited(ref.read(httpServerProvider).cancelSession(sessionId: sessionId));
                     break;
@@ -482,14 +504,14 @@ Future<void> setupHttpServerIsolate(
                   // not block. Attempts of the same file are queued instead,
                   // see [_ReceiveSession.uploads].
                   final queue = session.uploads.putIfAbsent(
-                    fileId,
-                    () => FutureQueue(onError: (e, st) => _logger.severe('Unexpected error while receiving file $fileId', e, st)),
+                    baseFileId,
+                    () => FutureQueue(onError: (e, st) => _logger.severe('Unexpected error while receiving file $baseFileId', e, st)),
                   );
                   queue.add(() async {
                     emit(
                       HttpServerFileUploadEvent(
                         sessionId: sessionId,
-                        fileId: fileId,
+                        fileId: baseFileId,
                         file: file,
                       ),
                     );
@@ -498,8 +520,9 @@ Future<void> setupHttpServerIsolate(
                       ref: ref,
                       session: session,
                       sessionId: sessionId,
-                      fileId: fileId,
+                      fileId: baseFileId,
                       file: file,
+                      isFinal: isFinal,
                       emit: emit,
                     );
                   });
@@ -624,6 +647,7 @@ Future<void> _handleFileUpload({
   required String sessionId,
   required String fileId,
   required FileDto file,
+  required bool isFinal,
   required void Function(HttpServerEvent event) emit,
 }) async {
   final config = session.config;
@@ -633,6 +657,11 @@ Future<void> _handleFileUpload({
   final shouldSaveToGallery = config.saveToGallery && (isImage || dartFile.fileType == FileType.video);
 
   void emitFailed(Object e) {
+    // An intermediate chunk failure is retried by the sender; reporting it as
+    // a finished file would close the session before the retry arrives.
+    if (!isFinal) {
+      return;
+    }
     emit(
       HttpServerFileUploadResultEvent(
         sessionId: sessionId,
@@ -696,6 +725,13 @@ Future<void> _handleFileUpload({
           progress: progress,
         ),
       );
+    }
+
+    if (!isFinal) {
+      // The chunk is safely on disk. The file is only finalized, added to the
+      // history and post-processed when the last chunk arrives.
+      _logger.info('Received chunk of ${dartFile.fileName}; waiting for more');
+      return;
     }
   } catch (e, st) {
     // The incomplete file is kept: a retry of this file overwrites it, and
