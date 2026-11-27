@@ -494,6 +494,15 @@ class ReceiveController {
     final sendSessions = server.ref.read(sendProvider);
     final selectedSession = sendSessions.values.firstWhereOrNull((s) => s.remoteSessionId == event.sessionId);
     if (selectedSession == null) {
+      // The Rust server emits CancelReceived when the POST /cancel did not
+      // match an active *receive* session (e.g. the sender's address changed
+      // between prepare-upload and cancel, so the IP check failed). In that
+      // case it emits neither SessionEnd nor a local cleanup. Fall back to
+      // closing our own receive session if the session id still matches.
+      final receiveSession = server.getStateOrNull()?.session;
+      if (receiveSession != null && receiveSession.sessionId == event.sessionId) {
+        _cancelBySender(server);
+      }
       return;
     }
 
@@ -721,12 +730,12 @@ void _cancelBySender(ServerUtils server) {
 
   TransferNotification.stop(receiveSession.sessionId);
 
-  if (receiveSession.status == SessionStatus.waiting) {
-    // received cancel during accept/decline
-    // pop just in case if user is in [ReceiveOptionsPage]
-    Routerino.context.popUntil(ReceivePage);
-  }
-
+  // Persist the terminal status first so listeners observe one consistent
+  // state, then tear the session down. Tearing it down is essential: the
+  // progress page only leaves on its own once the session is gone, and the
+  // auto-finish timer waits for finished/skipped file statuses that never
+  // arrive for an aborted transfer. Without this the receiver stays stuck on
+  // the canceled progress page instead of returning to the idle receive tab.
   server.setState(
     (oldState) => oldState?.copyWith(
       session: oldState.session?.copyWith(
@@ -735,6 +744,13 @@ void _cancelBySender(ServerUtils server) {
       ),
     ),
   );
+
+  closeSession();
+
+  // The sender has ended the transfer, so there is nothing left to receive.
+  // Go back to the receive tab; pushRootImmediately covers both the waiting
+  // ([ReceivePage]/[ReceiveOptionsPage]) and in-progress ([ProgressPage]) cases.
+  Routerino.context.pushRootImmediately(() => const HomePage(initialTab: HomeTab.receive, appStart: false));
 }
 
 extension on ReceiveSessionState {
