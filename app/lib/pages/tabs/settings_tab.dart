@@ -11,6 +11,7 @@ import 'package:localsend_app/pages/settings/receive_whitelist_page.dart';
 import 'package:localsend_app/pages/tabs/settings_tab_controller.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/open_file_after_receive_provider.dart';
+import 'package:localsend_app/provider/only_favorites_in_send_tab_provider.dart';
 import 'package:localsend_app/provider/receive_whitelist_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/version_provider.dart';
@@ -91,6 +92,13 @@ class SettingsTab extends StatelessWidget {
                   label: t.settingsTab.general.language,
                   buttonLabel: vm.settings.locale?.getLocaleName() ?? t.settingsTab.general.languageOptions.system,
                   onTap: () => vm.onTapLanguage(context),
+                ),
+                _BooleanEntry(
+                  label: '发送界面仅显示收藏的设备',
+                  value: ref.watch(onlyFavoritesInSendTabProvider),
+                  onChanged: (b) async {
+                    await ref.notifier(onlyFavoritesInSendTabProvider).setEnabled(b);
+                  },
                 ),
                 if (checkPlatformIsDesktop()) ...[
                   _BooleanEntry(

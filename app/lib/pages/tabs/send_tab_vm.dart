@@ -12,6 +12,7 @@ import 'package:localsend_app/pages/web_share_page.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
+import 'package:localsend_app/provider/only_favorites_in_send_tab_provider.dart';
 import 'package:localsend_app/provider/network/scan_facade.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/receive_whitelist_provider.dart';
@@ -74,8 +75,10 @@ final sendTabVmProvider = ViewProvider((ref) {
   final sendMode = ref.watch(settingsProvider.select((s) => s.sendMode));
   final selectedFiles = ref.watch(selectedSendingFilesProvider);
   final localIps = ref.watch(localIpProvider).localIps;
-  final nearbyDevices = ref.watch(nearbyDevicesProvider).allDevices.values;
   final favoriteDevices = ref.watch(favoritesProvider);
+  final onlyFavorites = ref.watch(onlyFavoritesInSendTabProvider);
+  final allNearbyDevices = ref.watch(nearbyDevicesProvider).allDevices.values;
+  final nearbyDevices = onlyFavorites ? allNearbyDevices.where((device) => favoriteDevices.containsDevice(device)) : allNearbyDevices;
   final receiveWhitelist = ref.watch(receiveWhitelistProvider);
 
   Future<void> renameFavorite(Device device, String alias) async {
