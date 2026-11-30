@@ -14,6 +14,7 @@ import 'package:localsend_app/pages/whats_new_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/app_arguments_provider.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
+import 'package:localsend_app/provider/hide_from_strangers_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/network/webrtc/signaling_provider.dart';
@@ -227,6 +228,10 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
       context.showSnackBar(e.toString());
     }
   }
+
+  // The stealth setting has to reach the discovery isolate before it starts,
+  // otherwise it announces this device once on startup.
+  ref.redux(parentIsolateProvider).dispatch(IsolateDiscoverySetHiddenAction(hidden: ref.read(hideFromStrangersProvider)));
 
   try {
     ref.redux(nearbyDevicesProvider).dispatchAsync(StartDiscoveryListener()); // ignore: unawaited_futures

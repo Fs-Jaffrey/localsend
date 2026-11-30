@@ -91,6 +91,7 @@ const _receiveWhitelistKey = 'ls_receive_whitelist';
 const _autoFinish = 'ls_auto_finish';
 const _openFileAfterReceive = 'ls_open_file_after_receive';
 const _onlyFavoritesInSendTab = 'ls_only_favorites_in_send_tab';
+const _hideFromStrangers = 'ls_hide_from_strangers';
 const _minimizeToTray = 'ls_minimize_to_tray';
 const _https = 'ls_https';
 const _sendMode = 'ls_send_mode';
@@ -527,6 +528,14 @@ class PersistenceService {
 
   Future<void> setOnlyFavoritesInSendTab(bool value) async {
     await _prefs.setBool(_onlyFavoritesInSendTab, value);
+  }
+
+  bool isHideFromStrangers() {
+    return _prefs.getBool(_hideFromStrangers) ?? false;
+  }
+
+  Future<void> setHideFromStrangers(bool value) async {
+    await _prefs.setBool(_hideFromStrangers, value);
   }
 
   bool isMinimizeToTray() {

@@ -188,6 +188,41 @@ class IsolateDiscoveryRestartAction extends ReduxAction<IsolateController, Paren
   }
 }
 
+/// Hides this device from non-favorite devices, or unhides it again.
+///
+/// A hidden device does not announce itself, does not answer announcements of
+/// other devices and does not scan subnets, so devices that do not already
+/// know it never see it on the network. Favorites keep seeing it, because they
+/// probe the address they know.
+class IsolateDiscoverySetHiddenAction extends ReduxAction<IsolateController, ParentIsolateState> {
+  final bool hidden;
+
+  IsolateDiscoverySetHiddenAction({
+    required this.hidden,
+  });
+
+  @override
+  ParentIsolateState reduce() {
+    final connection = state.discovery;
+    if (connection == null) {
+      throw StateError('discovery is not initialized');
+    }
+
+    connection.sendToIsolate(
+      SendToIsolateData(
+        syncState: null,
+        data: IsolateTask(
+          data: DiscoverySetHiddenTask(
+            hidden: hidden,
+          ),
+        ),
+      ),
+    );
+
+    return state;
+  }
+}
+
 /// Feeds a device confirmed outside of the discovery into the discovery store,
 /// e.g. one that registered with this device's HTTP server. The device comes
 /// back on the [IsolateDiscoveryListenAction] stream.

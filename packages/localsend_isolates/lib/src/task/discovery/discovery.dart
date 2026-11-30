@@ -27,6 +27,10 @@ class DiscoveryService {
   Completer<void> _retryCompleter = Completer();
   bool _listening = false;
 
+  /// Whether this device is hidden from non-favorite devices: it then neither
+  /// announces itself, nor answers announcements, nor scans subnets.
+  bool _hidden = false;
+
   /// Whether the current discovery was stopped by [restartListener], as
   /// opposed to stopping itself because the multicast sockets failed.
   bool _restartRequested = false;
@@ -49,10 +53,11 @@ class DiscoveryService {
 
   Future<void> _runListener(StreamController<Device> devices) async {
     // Announcements are only answered while the server runs: the answer would
-    // advertise an HTTP port that nobody listens on otherwise.
+    // advertise an HTTP port that nobody listens on otherwise. A hidden device
+    // does not answer either, so that it stays invisible.
     _ref.stream(syncProvider).listen((event) {
       if (event.prev.serverRunning != event.next.serverRunning) {
-        unawaited(_discovery?.setAnswerAnnouncements(answer: event.next.serverRunning));
+        unawaited(_discovery?.setAnswerAnnouncements(answer: event.next.serverRunning && !_hidden));
       }
     });
 
@@ -90,13 +95,15 @@ class DiscoveryService {
         _logger.warning('Discovery runs without multicast (group: ${syncState.multicastGroup}, port: ${syncState.port}): $multicastError');
       }
 
-      if (!_ref.read(syncProvider).serverRunning) {
+      if (!_ref.read(syncProvider).serverRunning || _hidden) {
         await discovery.setAnswerAnnouncements(answer: false);
       }
 
       _discovery = discovery;
 
       // Tell everyone in the network that I am online.
+      // Without the answers this is a no-op on the Rust side, which is what
+      // keeps a hidden device invisible.
       unawaited(discovery.announce());
 
       await for (final device in discovery.listen()) {
@@ -134,11 +141,48 @@ class DiscoveryService {
     }
   }
 
+  /// Sets whether this device is hidden from non-favorite devices.
+  ///
+  /// Hidden means: no announcements, no answers to announcements and no subnet
+  /// scans, so devices that do not already know this device never see it.
+  /// Favorites keep seeing it, because they know the address to probe.
+  /// Turning the hiding off announces this device again, so every device on
+  /// the network learns about it right away.
+  void setHidden(bool hidden) {
+    if (_hidden == hidden) {
+      return;
+    }
+    _hidden = hidden;
+
+    final discovery = _discovery;
+    if (discovery == null) {
+      // The discovery that starts later is configured from the state at start.
+      return;
+    }
+
+    unawaited(_applyHidden(discovery));
+  }
+
+  /// Applies [_hidden] to a running discovery: with the answers off, the Rust
+  /// side also stops announcing this device.
+  Future<void> _applyHidden(RsDiscovery discovery) async {
+    await discovery.setAnswerAnnouncements(answer: _ref.read(syncProvider).serverRunning && !_hidden);
+    if (!_hidden) {
+      // Announce right away, so every device on the network sees this device
+      // again without waiting for the next announcement.
+      await discovery.announce();
+    }
+  }
+
   /// Sends an announcement which triggers a response on every LocalSend member of the network.
   Future<void> sendAnnouncement() async {
     final discovery = _discovery;
     if (discovery == null) {
       _logger.info('Discovery is not running, skipping announcement');
+      return;
+    }
+    if (_hidden) {
+      _logger.info('Hidden from non-favorite devices, skipping announcement');
       return;
     }
 
@@ -154,6 +198,11 @@ class DiscoveryService {
     final discovery = _discovery;
     if (discovery == null) {
       _logger.info('Discovery is not running, skipping subnet scan');
+      return;
+    }
+    if (_hidden) {
+      // Every host the scan probes would learn about this device.
+      _logger.info('Hidden from non-favorite devices, skipping subnet scan');
       return;
     }
 
@@ -188,7 +237,9 @@ class DiscoveryService {
       channels: [
         for (final (host, port) in favorites) RsDeviceChannel(host: host, port: port, protocol: protocol),
       ],
-      interfaceIps: networkInterfaces,
+      // A subnet scan reveals this device to every host in it, so a hidden
+      // device only probes the favorites it already knows the address of.
+      interfaceIps: _hidden ? const <String>[] : networkInterfaces,
       port: port,
       protocol: protocol,
       graceMs: BigInt.from(grace.inMilliseconds),

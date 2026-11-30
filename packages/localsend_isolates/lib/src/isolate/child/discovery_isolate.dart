@@ -40,6 +40,15 @@ class DiscoveryAnnouncementTask implements DiscoveryTask {}
 /// Restarts the discovery, e.g. after the port or the network settings changed.
 class DiscoveryRestartTask implements DiscoveryTask {}
 
+/// Hides this device from non-favorite devices, or unhides it again.
+class DiscoverySetHiddenTask implements DiscoveryTask {
+  final bool hidden;
+
+  DiscoverySetHiddenTask({
+    required this.hidden,
+  });
+}
+
 /// Scans the subnet of one network interface over HTTP.
 /// Completes (without events) when the scan is finished; the found devices
 /// arrive on the [DiscoveryListenTask] stream.
@@ -125,6 +134,9 @@ Future<void> setupDiscoveryIsolate(
           break;
         case DiscoveryRestartTask():
           ref.read(discoveryProvider).restartListener();
+          break;
+        case DiscoverySetHiddenTask data:
+          ref.read(discoveryProvider).setHidden(data.hidden);
           break;
         case DiscoverySubnetScanTask data:
           await ref

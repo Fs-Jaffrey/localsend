@@ -9,6 +9,7 @@ import 'package:localsend_app/pages/donation/donation_page.dart';
 import 'package:localsend_app/pages/settings/network_interfaces_page.dart';
 import 'package:localsend_app/pages/settings/receive_whitelist_page.dart';
 import 'package:localsend_app/pages/tabs/settings_tab_controller.dart';
+import 'package:localsend_app/provider/hide_from_strangers_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/only_favorites_in_send_tab_provider.dart';
 import 'package:localsend_app/provider/open_file_after_receive_provider.dart';
@@ -98,6 +99,14 @@ class SettingsTab extends StatelessWidget {
                   value: ref.watch(onlyFavoritesInSendTabProvider),
                   onChanged: (b) async {
                     await ref.notifier(onlyFavoritesInSendTabProvider).setEnabled(b);
+                  },
+                ),
+                _BooleanEntry(
+                  label: '对非收藏设备隐藏本机',
+                  description: '不广播自身、不应答其他设备的广播，也不扫描网段。收藏的设备仍能看到本机',
+                  value: ref.watch(hideFromStrangersProvider),
+                  onChanged: (b) async {
+                    await ref.notifier(hideFromStrangersProvider).setEnabled(b);
                   },
                 ),
                 if (checkPlatformIsDesktop()) ...[
