@@ -526,6 +526,7 @@ Future<void> setupHttpServerIsolate(
                       // leaves the request waiting for a target forever.
                       requestFileId: fileId,
                       file: file,
+                      chunkOffset: parsed.offset,
                       isFinal: isFinal,
                       emit: emit,
                     );
@@ -652,6 +653,7 @@ Future<void> _handleFileUpload({
   required String fileId,
   required String requestFileId,
   required FileDto file,
+  required int? chunkOffset,
   required bool isFinal,
   required void Function(HttpServerEvent event) emit,
 }) async {
@@ -661,10 +663,12 @@ Future<void> _handleFileUpload({
   final isImage = dartFile.fileType == FileType.image;
   final shouldSaveToGallery = config.saveToGallery && (isImage || dartFile.fileType == FileType.video);
 
-  void emitFailed(Object e) {
-    // An intermediate chunk failure is retried by the sender; reporting it as
-    // a finished file would close the session before the retry arrives.
-    if (!isFinal) {
+  void emitFailed(Object e, {bool retryable = true}) {
+    // Any failed chunk request is retried by the sender, including the final
+    // chunk. Reporting it as a finished file would close the UI session before
+    // that retry arrives. Post-processing failures are not request failures and
+    // must still be reported because the sender has already received HTTP 200.
+    if (retryable && chunkOffset != null) {
       return;
     }
     emit(
@@ -699,9 +703,10 @@ Future<void> _handleFileUpload({
 
     // SAF/MediaStore descriptors are write-only streams: they cannot be
     // seeked to a resume offset and reopening them truncates what was already
-    // written. Reject intermediate chunks so the sender falls back quickly to
-    // a single full upload instead of retrying every chunk in vain.
-    if (!isFinal && target.fileDescriptor != null) {
+    // written. Reject chunks that need a later offset (or a following chunk)
+    // so the sender falls back to a single full upload instead of corrupting
+    // the partial file. A single whole-file chunk at offset zero is safe.
+    if (chunkOffset != null && (!isFinal || chunkOffset > 0) && target.fileDescriptor != null) {
       await ref.read(httpServerProvider).failFileUpload(sessionId: sessionId, fileId: requestFileId);
       return;
     }
@@ -789,6 +794,6 @@ Future<void> _handleFileUpload({
     );
   } catch (e, st) {
     _logger.severe('Failed to post-process file', e, st);
-    emitFailed(e);
+    emitFailed(e, retryable: false);
   }
 }

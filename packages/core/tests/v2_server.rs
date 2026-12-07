@@ -96,7 +96,11 @@ async fn start_test_server_with_verification(
                                 });
                             }
                             Some(dir) => {
-                                let path = dir.join(&file_id);
+                                // The app strips the resumable suffix and reuses one target
+                                // for every chunk of the same application-level file.
+                                let base_file_id = file_id.split('@').next().unwrap_or(&file_id);
+                                let path = dir.join(base_file_id);
+                                let base_file_id = base_file_id.to_string();
                                 let (result_tx, result_rx) = oneshot::channel();
                                 let _ = target_tx.send(FileUploadTarget::Path {
                                     path: path.clone(),
@@ -106,7 +110,7 @@ async fn start_test_server_with_verification(
                                 tokio::spawn(async move {
                                     if let Ok(Ok(())) = result_rx.await {
                                         let bytes = tokio::fs::read(&path).await.unwrap();
-                                        received.lock().await.insert(file_id, bytes);
+                                        received.lock().await.insert(base_file_id, bytes);
                                     }
                                 });
                             }
@@ -789,6 +793,84 @@ async fn test_upload_saved_to_path_by_server() {
         *session_ends,
         vec![(response.session_id.clone(), SessionEndReasonV2::Finished)]
     );
+
+    let _ = tokio::fs::remove_dir_all(&save_dir).await;
+}
+
+/// A connection reset must leave a chunk retryable at the same offset. Retrying
+/// with the original token then completes the file without a new session.
+#[tokio::test]
+async fn test_interrupted_chunk_can_retry_at_the_same_offset() {
+    let save_dir = std::env::temp_dir().join(format!("localsend-test-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&save_dir).await.unwrap();
+
+    let server = start_test_server(None, true, Some(save_dir.clone())).await;
+    let client = LsHttpClientV2::try_new_without_cert().unwrap();
+    let bytes = b"0123456789";
+    let file = file_dto("file-a", "a.bin", bytes.len() as u64);
+    let response = client
+        .prepare_upload(
+            ProtocolType::Http,
+            "127.0.0.1",
+            server.port,
+            None,
+            prepare_upload_request(&[file]),
+            None,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+        .response
+        .unwrap();
+
+    let interrupted_body = localsend::reqwest::Body::wrap_stream(futures_util::stream::iter([
+        Ok::<Bytes, std::io::Error>(Bytes::from_static(b"012")),
+        Err(std::io::Error::new(
+            std::io::ErrorKind::ConnectionReset,
+            "simulated weak Wi-Fi",
+        )),
+    ]));
+    let result = client
+        .upload(
+            ProtocolType::Http,
+            "127.0.0.1",
+            server.port,
+            None,
+            &response.session_id,
+            "file-a@0@6",
+            &response.files["file-a"],
+            interrupted_body,
+            CancellationToken::new(),
+        )
+        .await;
+    assert!(result.is_err());
+
+    // Wait for the receiver to finish cleaning up the interrupted request.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    upload_bytes(
+        &client,
+        server.port,
+        &response.session_id,
+        "file-a@0@6",
+        &response.files["file-a"],
+        &bytes[..6],
+    )
+    .await
+    .unwrap();
+    upload_bytes(
+        &client,
+        server.port,
+        &response.session_id,
+        "file-a@6@4",
+        &response.files["file-a"],
+        &bytes[6..],
+    )
+    .await
+    .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(server.received.lock().await["file-a"], bytes);
+    assert_eq!(tokio::fs::read(save_dir.join("file-a")).await.unwrap(), bytes);
 
     let _ = tokio::fs::remove_dir_all(&save_dir).await;
 }

@@ -28,8 +28,13 @@ const _maxUploadAttempts = 3;
 /// so a weak Wi-Fi connection only loses at most this much progress.
 const _resumeChunkSize = 512 * 1024;
 
-/// How often one chunk is retried before falling back to a full upload.
-const _maxChunkAttempts = 5;
+/// How often one chunk is retried before reporting failure. A failure of the
+/// first chunk falls back to a full upload for receivers without resume support.
+const _maxChunkAttempts = 8;
+
+/// Weak Wi-Fi needs time to recover; immediate retries mostly repeat the same failure.
+const _initialChunkRetryDelay = Duration(milliseconds: 500);
+const _maxChunkRetryDelay = Duration(seconds: 5);
 
 sealed class BaseHttpUploadTask {}
 
@@ -169,6 +174,7 @@ Future<void> _uploadInChunks({
     final length = _resumeChunkSize < fileSize - offset ? _resumeChunkSize : fileSize - offset;
     final end = offset + length;
     Object? lastError;
+    var retryDelay = _initialChunkRetryDelay;
 
     for (var attempt = 1; attempt <= _maxChunkAttempts; attempt++) {
       if (!ref.read(_cancelTokenProvider).containsKey(taskId)) {
@@ -198,10 +204,21 @@ Future<void> _uploadInChunks({
         break;
       } catch (e) {
         lastError = e;
+        if (attempt < _maxChunkAttempts) {
+          await Future<void>.delayed(retryDelay);
+          final nextRetryDelay = retryDelay * 2;
+          retryDelay = nextRetryDelay > _maxChunkRetryDelay ? _maxChunkRetryDelay : nextRetryDelay;
+        }
       }
     }
 
     if (lastError != null) {
+      if (offset > 0) {
+        // Chunks before this offset were acknowledged. Do not throw that
+        // progress away by restarting the whole file after a network outage.
+        throw lastError;
+      }
+
       // The receiver may not support seeking (e.g. an Android SAF document).
       // Fall back to one ordinary full upload from byte 0 on the same session.
       await _uploadSingle(

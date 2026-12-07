@@ -428,8 +428,14 @@ pub(crate) async fn upload(
         file.dto.clone()
     };
 
-    // Marks the file as failed if this request is aborted mid-transfer.
-    let mut upload_guard = UploadGuard::new(v2.clone(), session_id.clone(), file_id.to_string());
+    // Marks the file as interrupted if this request is aborted mid-transfer.
+    // A chunked request returns to Pending so the sender can retry its offset.
+    let mut upload_guard = UploadGuard::new(
+        v2.clone(),
+        session_id.clone(),
+        file_id.to_string(),
+        chunk.is_some(),
+    );
 
     let file_size = file_dto.size;
     let (offset, chunk_len, is_chunked, is_final) = match chunk {
@@ -681,21 +687,24 @@ async fn clear_pending_session(v2: &V2State) {
 
 /// Sets the final status of a file after an upload attempt.
 ///
-/// The cleanup also runs on drop (as a failure) so the file is not stuck
-/// in progress when the request future is cancelled mid-transfer.
+/// The cleanup also runs on drop so the file is not stuck in progress when the
+/// request future is cancelled mid-transfer. An interrupted chunked request is
+/// retryable; an interrupted full upload is a terminal failure.
 struct UploadGuard {
     v2: Arc<V2State>,
     session_id: String,
     file_id: String,
+    is_chunked: bool,
     armed: bool,
 }
 
 impl UploadGuard {
-    fn new(v2: Arc<V2State>, session_id: String, file_id: String) -> Self {
+    fn new(v2: Arc<V2State>, session_id: String, file_id: String, is_chunked: bool) -> Self {
         Self {
             v2,
             session_id,
             file_id,
+            is_chunked,
             armed: true,
         }
     }
@@ -714,8 +723,13 @@ impl Drop for UploadGuard {
         let v2 = self.v2.clone();
         let session_id = std::mem::take(&mut self.session_id);
         let file_id = std::mem::take(&mut self.file_id);
+        let result = if self.is_chunked {
+            SaveResult::Partial
+        } else {
+            SaveResult::Failed
+        };
         tokio::spawn(async move {
-            finalize_file(&v2, &session_id, &file_id, SaveResult::Failed).await;
+            finalize_file(&v2, &session_id, &file_id, result).await;
         });
     }
 }
