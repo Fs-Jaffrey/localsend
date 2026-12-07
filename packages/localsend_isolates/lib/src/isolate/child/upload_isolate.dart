@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -11,12 +12,23 @@ import 'package:localsend_isolates/src/isolate/dto/send_to_isolate_data.dart';
 import 'package:localsend_isolates/src/task/upload/http_upload.dart';
 import 'package:localsend_isolates/util/android_channel.dart';
 import 'package:localsend_isolates/util/rust.dart';
-import 'package:pool/pool.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:typed_isolates/typed_isolates.dart';
 
 /// How many files of a [HttpUploadFilesTask] are uploaded in parallel.
+/// Remaining files are downgraded to serial once the live upload speed stays
+/// below [_weakSpeedThreshold] so a weak Wi-Fi link does not get drowned by
+/// competing concurrent streams.
 const _concurrency = 2;
+
+/// Average upload speed below this threshold (MB/s) means "weak link, stop
+/// parallelism". Uses the recent [_speedSampleWindow] samples to decide.
+const _weakSpeedThreshold = 1.0;
+
+/// Number of recent speed samples averaged together before deciding whether
+/// to degrade. Three resumable chunks (≈1.5 MiB) smooth out an ACK round-trip
+/// without masking a sustained weak link.
+const _speedSampleWindow = 3;
 
 /// How often a single file is uploaded at most when the receiver keeps
 /// rejecting it with a checksum mismatch (HTTP 422).
@@ -35,6 +47,28 @@ const _maxChunkAttempts = 8;
 /// Weak Wi-Fi needs time to recover; immediate retries mostly repeat the same failure.
 const _initialChunkRetryDelay = Duration(milliseconds: 500);
 const _maxChunkRetryDelay = Duration(seconds: 5);
+
+/// Rolling speed tracker shared by every file of one task. Each successful
+/// chunk upload (or full file) contributes one MB/s sample; the moving average
+/// decides whether to stop spawning new parallel uploads.
+class _SpeedTracker {
+  final List<double> _samples = [];
+
+  void record(int bytes, Duration elapsed) {
+    if (bytes <= 0 || elapsed.inMicroseconds <= 0) return;
+    final mbPerSec = bytes / (1024 * 1024) / elapsed.inMicroseconds * 1e6;
+    _samples.add(mbPerSec);
+    if (_samples.length > _speedSampleWindow) {
+      _samples.removeRange(0, _samples.length - _speedSampleWindow);
+    }
+  }
+
+  bool get isWeak {
+    if (_samples.length < _speedSampleWindow) return false;
+    final avg = _samples.reduce((a, b) => a + b) / _samples.length;
+    return avg < _weakSpeedThreshold;
+  }
+}
 
 sealed class BaseHttpUploadTask {}
 
@@ -164,6 +198,7 @@ Future<void> _uploadInChunks({
   required String? filePath,
   required RsCancellationToken cancelToken,
   required void Function(double progress) onSendProgress,
+  _SpeedTracker? speedTracker,
 }) async {
   final fileSize = file.fileSize;
   var offset = 0;
@@ -183,6 +218,7 @@ Future<void> _uploadInChunks({
       final chunkStream = file.fileBytes != null
           ? Stream<List<int>>.value(file.fileBytes!.sublist(offset, end))
           : File(filePath!).openRead(offset, end);
+      final chunkStart = DateTime.now();
       try {
         await _uploadSingle(
           ref: ref,
@@ -200,6 +236,7 @@ Future<void> _uploadInChunks({
           },
           cancelToken: cancelToken,
         );
+        speedTracker?.record(length, DateTime.now().difference(chunkStart));
         lastError = null;
         break;
       } catch (e) {
@@ -221,6 +258,7 @@ Future<void> _uploadInChunks({
 
       // The receiver may not support seeking (e.g. an Android SAF document).
       // Fall back to one ordinary full upload from byte 0 on the same session.
+      final fullStart = DateTime.now();
       await _uploadSingle(
         ref: ref,
         client: client,
@@ -234,6 +272,7 @@ Future<void> _uploadInChunks({
         onSendProgress: onSendProgress,
         cancelToken: cancelToken,
       );
+      speedTracker?.record(fileSize, DateTime.now().difference(fullStart));
       return;
     }
 
@@ -280,9 +319,15 @@ Future<void> setupHttpUploadIsolate(
       final cancelToken = createCancellationToken();
       ref.read(_cancelTokenProvider).putIfAbsent(task.id, () => cancelToken);
       try {
-        await Pool(_concurrency).forEach<HttpUploadFile, void>(uploadTask.files, (file) async {
+        // One speed tracker for the whole task: every concurrent file adds its
+        // MB/s samples so the link pressure from parallel uploads is visible
+        // in the average. Once we see a sustained weak link, files that haven't
+        // started yet are queued one at a time — we do not interrupt a file
+        // already in flight because its progress would be lost.
+        final speedTracker = _SpeedTracker();
+
+        Future<void> uploadOne(HttpUploadFile file) async {
           if (!ref.read(_cancelTokenProvider).containsKey(task.id)) {
-            // the task was canceled, do not upload the remaining files
             return;
           }
 
@@ -320,12 +365,14 @@ Future<void> setupHttpUploadIsolate(
                 filePath: filePath,
                 cancelToken: cancelToken,
                 onSendProgress: reportProgress,
+                speedTracker: speedTracker,
               );
             } else {
               // A content URI can only be read as a whole, so keep the
               // original full-file upload for that case.
               for (var attempt = 1; ; attempt++) {
                 final fileDescriptor = await getFileDescriptorAndroid(uri: filePath!);
+                final fullStart = DateTime.now();
                 try {
                   await _uploadSingle(
                     ref: ref,
@@ -340,6 +387,7 @@ Future<void> setupHttpUploadIsolate(
                     onSendProgress: reportProgress,
                     cancelToken: cancelToken,
                   );
+                  speedTracker.record(file.fileSize, DateTime.now().difference(fullStart));
                   break;
                 } on RsHttpClientError_StatusCode catch (e) {
                   if (e.status != 422 || attempt >= _maxUploadAttempts) {
@@ -368,7 +416,44 @@ Future<void> setupHttpUploadIsolate(
               ),
             );
           }
-        }).drain<void>();
+        }
+
+        // A simple semaphore that starts with [_concurrency] permits and hands
+        // them out as slots open. When the speed tracker reports a weak link,
+        // new permits are held back so the queue drains one file at a time.
+        final permitController = StreamController<void>(broadcast: true);
+        var permits = _concurrency;
+        void releasePermit() {
+          if (speedTracker.isWeak) {
+            // One permit at a time on a weak link.
+            permits = 1;
+          } else if (permits < _concurrency) {
+            permits++;
+          }
+          permitController.add(null);
+        }
+
+        Future<void> waitForPermit() async {
+          // First few chunks always run parallel — no speed data yet.
+          if (permits > 0) {
+            permits--;
+            return;
+          }
+          await for (final _ in permitController.stream) {
+            if (permits > 0) {
+              permits--;
+              return;
+            }
+          }
+        }
+
+        final futures = <Future<void>>[];
+        for (final file in uploadTask.files) {
+          await waitForPermit();
+          futures.add(uploadOne(file).whenComplete(releasePermit));
+        }
+        await Future.wait(futures);
+        await permitController.close();
 
         sendToMain(
           IsolateTaskStreamResult.done(
