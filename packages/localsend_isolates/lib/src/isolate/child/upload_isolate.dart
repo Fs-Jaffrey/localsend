@@ -421,7 +421,7 @@ Future<void> setupHttpUploadIsolate(
         // A simple semaphore that starts with [_concurrency] permits and hands
         // them out as slots open. When the speed tracker reports a weak link,
         // new permits are held back so the queue drains one file at a time.
-        final permitController = StreamController<void>(broadcast: true);
+        final permitController = StreamController<void>.broadcast();
         var permits = _concurrency;
         void releasePermit() {
           if (speedTracker.isWeak) {
