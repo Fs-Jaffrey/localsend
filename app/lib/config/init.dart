@@ -229,6 +229,13 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
     }
   }
 
+  if (checkPlatform([TargetPlatform.android]) && ref.read(serverProvider) != null) {
+    // Start while the app is foregrounded. Keeping this service alive after the
+    // transfer finishes lets the receive server handle whitelist requests on a
+    // locked screen without trying to start a forbidden background service.
+    TransferNotification.startBackground(deviceAlias: ref.read(serverProvider)!.alias);
+  }
+
   // The stealth setting has to reach the discovery isolate before it starts,
   // otherwise it announces this device once on startup.
   ref.redux(parentIsolateProvider).dispatch(IsolateDiscoverySetHiddenAction(hidden: ref.read(hideFromStrangersProvider)));

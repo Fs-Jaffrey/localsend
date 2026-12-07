@@ -11,13 +11,14 @@ const _minBytesForSpeed = 500 * 1024;
 ///
 /// There is one notification but there can be several transfers: receiving is limited to one
 /// session, sending is not, and both directions can run at the same time. So the service is
-/// reference counted here - it starts with the first transfer, ends with the last one, and the
-/// notification shows the sum of everything in flight.
+/// reference counted here. On Android it can additionally stay alive between transfers to keep
+/// the receive server reachable while the app is in the background.
 class TransferNotification {
   TransferNotification._();
 
   static final _transfers = <String, _Transfer>{};
   static NotificationStrings? _strings;
+  static String? _backgroundDeviceAlias;
 
   /// Injects the translated strings. Must be called before the first transfer starts.
   /// The locale is pinned on app start, so one call is enough.
@@ -32,6 +33,22 @@ class TransferNotification {
   /// refreshes its share of the total a bit less often. The numbers stay close enough: every
   /// running transfer reports progress continuously.
   static bool get shouldUpdate => ForegroundService.shouldUpdateNotification;
+
+  /// Keeps the receive server reachable while the app is backgrounded or the screen is locked.
+  /// Must be called while the app is in the foreground.
+  static void startBackground({required String deviceAlias}) {
+    _backgroundDeviceAlias = deviceAlias;
+    if (_transfers.isNotEmpty) {
+      return;
+    }
+
+    ForegroundService.start(
+      channelName: _requiredStrings.titleReceiving,
+      title: 'LocalSend',
+      text: deviceAlias,
+    );
+    ForegroundService.updateNotification(title: 'LocalSend', text: deviceAlias);
+  }
 
   /// Registers a transfer, starting the service if it is the first one.
   ///
@@ -51,6 +68,8 @@ class TransferNotification {
         title: _title(),
         text: _text(),
       );
+      // Switch an already-running background notification to transfer progress.
+      ForegroundService.updateNotification(title: _title(), text: _text());
     }
   }
 
@@ -75,16 +94,23 @@ class TransferNotification {
     ForegroundService.updateNotification(title: _title(), text: _text());
   }
 
-  /// Unregisters a transfer, stopping the service once the last one is gone.
+  /// Unregisters a transfer. When the last one is gone, the notification either
+  /// returns to the persistent background state or the service stops.
   static void stop(String sessionId) {
     if (_transfers.remove(sessionId) == null) {
       return;
     }
 
-    if (_transfers.isEmpty) {
+    if (_transfers.isNotEmpty) {
+      ForegroundService.updateNotification(title: _title(), text: _text());
+      return;
+    }
+
+    final backgroundDeviceAlias = _backgroundDeviceAlias;
+    if (backgroundDeviceAlias == null) {
       ForegroundService.stop();
     } else {
-      ForegroundService.updateNotification(title: _title(), text: _text());
+      startBackground(deviceAlias: backgroundDeviceAlias);
     }
   }
 
