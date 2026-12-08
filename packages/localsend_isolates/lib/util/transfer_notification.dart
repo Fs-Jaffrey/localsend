@@ -50,6 +50,17 @@ class TransferNotification {
     ForegroundService.updateNotification(title: 'LocalSend', text: deviceAlias);
   }
 
+  /// Stops the persistent background notification, so that the process can
+  /// exit again.
+  ///
+  /// Completes once the foreground service is gone: while it runs, Android 12
+  /// and below keep the application alive after its last activity is finished,
+  /// which makes it impossible to quit with the back button.
+  static Future<void> stopBackground() {
+    _backgroundDeviceAlias = null;
+    return ForegroundService.stopAndWait();
+  }
+
   /// Registers a transfer, starting the service if it is the first one.
   ///
   /// Must be called while the app is in the foreground: Android 12+ rejects starting a foreground

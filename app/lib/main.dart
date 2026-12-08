@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:localsend_app/config/init.dart';
@@ -17,6 +19,7 @@ import 'package:localsend_app/widget/watcher/tray_watcher.dart';
 import 'package:localsend_app/widget/watcher/window_brightness_watcher.dart';
 import 'package:localsend_app/widget/watcher/window_watcher.dart';
 import 'package:localsend_isolates/isolate.dart';
+import 'package:localsend_isolates/util/transfer_notification.dart';
 import 'package:refena_flutter/addons.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
@@ -74,9 +77,9 @@ class LocalSendApp extends StatelessWidget {
                 }
                 break;
               case AppLifecycleState.detached:
-                // The main isolate is only exited when all child isolates are exited.
-                // https://github.com/localsend/localsend/issues/1568
-                ref.redux(parentIsolateProvider).dispatch(IsolateDisposeAction());
+                // The foreground service keeps the process alive on Android 12
+                // and below, so it has to go before the isolates are disposed.
+                unawaited(_onDetached(ref));
                 break;
               default:
                 break;
@@ -106,4 +109,17 @@ class LocalSendApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Stops the Android foreground service before the isolates go away.
+///
+/// While the service runs, Android 12 and below keep the process alive after
+/// the last activity is finished: the back button would close the window but
+/// the application could never be quit.
+Future<void> _onDetached(Ref ref) async {
+  await TransferNotification.stopBackground();
+
+  // The main isolate is only exited when all child isolates are exited.
+  // https://github.com/localsend/localsend/issues/1568
+  ref.redux(parentIsolateProvider).dispatch(IsolateDisposeAction());
 }

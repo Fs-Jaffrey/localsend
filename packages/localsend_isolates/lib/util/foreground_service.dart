@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:localsend_isolates/util/future_queue.dart';
@@ -141,6 +143,37 @@ class ForegroundService {
         _logger.warning('Could not stop the foreground service', result.error);
       }
     });
+  }
+
+  /// Stops the service and completes once it is stopped.
+  ///
+  /// Unlike [stop], which only queues the work, this waits for it: a service
+  /// that is still running keeps the whole process alive, so a caller that is
+  /// about to let the application exit has to wait for the stop to finish.
+  static Future<void> stopAndWait() {
+    if (!_isSupported) {
+      return Future<void>.value();
+    }
+
+    _lastUpdate = null;
+    _lastTitle = null;
+    _lastText = null;
+
+    final done = Completer<void>();
+    _queue.add(() async {
+      try {
+        if (_running) {
+          _running = false;
+          final result = await FlutterForegroundTask.stopService();
+          if (result is ServiceRequestFailure) {
+            _logger.warning('Could not stop the foreground service', result.error);
+          }
+        }
+      } finally {
+        done.complete();
+      }
+    });
+    return done.future;
   }
 
   static void _init({required String channelName}) {
