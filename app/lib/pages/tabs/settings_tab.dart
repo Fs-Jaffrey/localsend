@@ -22,6 +22,7 @@ import 'package:localsend_app/provider/version_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
 import 'package:localsend_app/util/device_type_ext.dart';
 import 'package:localsend_app/util/i18n.dart';
+import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
 import 'package:localsend_app/util/native/macos_channel.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
@@ -850,10 +851,12 @@ extension on ColorMode {
 
 /// Quits the application.
 ///
-/// The Android foreground service keeps the process alive, so it has to be
-/// stopped first: otherwise the last activity closes but the app stays alive in
-/// the background and cannot be quit at all (Android 12 and below).
+/// The Android foreground service keeps the process alive on Android 12 and
+/// below, so Dart's `exit(0)` alone cannot quit it. Stop the service through
+/// the plugin first, then let the native side finish the task and kill the
+/// process. `exit(0)` stays as a last resort if the channel call fails.
 Future<void> _quitApp() async {
   await TransferNotification.stopBackground();
+  await quitAppAndroid();
   exit(0);
 }

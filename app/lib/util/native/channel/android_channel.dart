@@ -88,6 +88,22 @@ Future<void> openGallery() async {
   await _methodChannel.invokeMethod('openGallery');
 }
 
+/// Terminates the app on the Android side.
+///
+/// A foreground service keeps the process alive on Android 12 and below, so
+/// finishing the activity or calling `dart:io exit()` alone leaves a zombie
+/// process with a persistent notification. The native side stops the service
+/// and kills the process instead.
+Future<void> quitAppAndroid() async {
+  try {
+    await _methodChannel.invokeMethod('quitApp');
+  } catch (e) {
+    // The process is being killed while the channel call is in flight, which
+    // surfaces as a platform error. That is the expected outcome.
+    _logger.fine('quitApp channel closed while terminating', e);
+  }
+}
+
 @MappableClass()
 class PickDirectoryResult with PickDirectoryResultMappable {
   final String directoryUri;

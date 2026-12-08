@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -10,7 +11,9 @@ import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
 import 'package:localsend_app/pages/tabs/settings_tab.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
+import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
@@ -71,7 +74,7 @@ class _HomePageState extends State<HomePage> with Refena {
     Translations.of(context); // rebuild on locale change
     final vm = context.watch(homePageControllerProvider);
 
-    return DropTarget(
+    final child = DropTarget(
       onDragEntered: (_) {
         setState(() {
           _dragAndDropIndicator = true;
@@ -182,5 +185,27 @@ class _HomePageState extends State<HomePage> with Refena {
         },
       ),
     );
+
+    // On Android the persistent foreground service outlives the activity, so
+    // the default back-to-background would leave a zombie process behind.
+    // Quit through native code instead of finishing only the activity.
+    return PopScope(
+      canPop: !checkPlatform([TargetPlatform.android]),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          unawaited(_quitFromBack());
+        }
+      },
+      child: child,
+    );
   }
+}
+
+/// Quits from the Android back button on the root page.
+///
+/// [quitAppAndroid] stops the foreground service and kills the process on the
+/// native side. `exit(0)` is a last resort if the channel call fails.
+Future<void> _quitFromBack() async {
+  await quitAppAndroid();
+  exit(0);
 }

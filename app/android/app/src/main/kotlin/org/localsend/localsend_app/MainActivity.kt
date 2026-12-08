@@ -144,9 +144,31 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "quitApp" -> {
+                    result.success(null)
+                    quitApp()
+                }
+
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /// Terminates the application from the Android side.
+    ///
+    /// The foreground service keeps the process alive on Android 12 and below, so ending
+    /// only the Dart VM (dart:io exit) or finishing the activity leaves a zombie process
+    /// with a persistent notification. Stopping the service first removes the reason the
+    /// OS keeps the process, then finishing the task and killing the process is final.
+    private fun quitApp() {
+        try {
+            stopService(Intent(this, com.pravera.flutter_foreground_task.service.ForegroundService::class.java))
+        } catch (e: Exception) {
+            // The service may never have been started; quitting must work regardless.
+        }
+        finishAffinity()
+        android.os.Process.killProcess(android.os.Process.myPid())
+        kotlin.system.exitProcess(0)
     }
 
     /// Android 17+ gates local network access behind a runtime permission; older versions grant it implicitly.
