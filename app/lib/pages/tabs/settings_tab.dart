@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/config/theme.dart';
@@ -35,6 +38,7 @@ import 'package:localsend_app/widget/local_send_logo.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_isolates/constants.dart';
 import 'package:localsend_isolates/model/device.dart';
+import 'package:localsend_isolates/util/transfer_notification.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -109,6 +113,12 @@ class SettingsTab extends StatelessWidget {
                     await ref.notifier(hideFromStrangersProvider).setEnabled(b);
                   },
                 ),
+                if (checkPlatform([TargetPlatform.android]))
+                  _ButtonEntry(
+                    label: '退出应用',
+                    buttonLabel: '退出',
+                    onTap: () => unawaited(_quitApp()),
+                  ),
                 if (checkPlatformIsDesktop()) ...[
                   _BooleanEntry(
                     label: t.settingsTab.general.alwaysOnTop,
@@ -836,4 +846,14 @@ extension on ColorMode {
       ColorMode.custom => t.settingsTab.general.colorOptions.custom,
     };
   }
+}
+
+/// Quits the application.
+///
+/// The Android foreground service keeps the process alive, so it has to be
+/// stopped first: otherwise the last activity closes but the app stays alive in
+/// the background and cannot be quit at all (Android 12 and below).
+Future<void> _quitApp() async {
+  await TransferNotification.stopBackground();
+  exit(0);
 }
